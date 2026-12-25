@@ -61,6 +61,7 @@ test('Wi-Fi: HTTPS, pareamento de uso único e aparelho revogado', async t => {
 });
 
 /* ---------- Migração ---------- */
+const { createRequire } = await import('node:module'), legacyRequire = createRequire(import.meta.url), legacyMigrations = legacyRequire('../../../js/core/migrations.js'), supernumerary = legacyRequire('../../../js/core/supernumerary-migration.js');
 const enc = b => Buffer.from(Buffer.from(b).toString('base64')), dec = b => Buffer.from(b.toString(), 'base64').toString();
 const sha = x => crypto.createHash('sha256').update(x).digest('hex');
 /** Usa o próprio código do sistema antigo para criar as tabelas: se ele mudar, este teste percebe. */
@@ -69,7 +70,7 @@ async function legacyDir() {
   const extra = `ALTER TABLE pacientes ADD COLUMN alergias TEXT; ALTER TABLE pacientes ADD COLUMN comorbidades TEXT; ALTER TABLE pacientes ADD COLUMN medicamentos_continuos TEXT; ALTER TABLE pacientes ADD COLUMN tipo_sanguineo TEXT; ALTER TABLE pacientes ADD COLUMN sexo TEXT; ALTER TABLE pacientes ADD COLUMN uid TEXT;
     ALTER TABLE profissionais ADD COLUMN tipo_conselho TEXT DEFAULT 'CRM'; ALTER TABLE profissionais ADD COLUMN profissao TEXT; ALTER TABLE profissionais ADD COLUMN uid TEXT; ALTER TABLE usuarios ADD COLUMN profissional_id INTEGER; ALTER TABLE agenda ADD COLUMN chegada_em TEXT; ALTER TABLE agenda ADD COLUMN procedimento_id INTEGER; ALTER TABLE agenda ADD COLUMN duracao_minutos INTEGER DEFAULT 30;
     CREATE TABLE prontuario_adendos (id INTEGER PRIMARY KEY, atendimento_id INTEGER, paciente_id INTEGER, profissional_id INTEGER, autor_nome TEXT, motivo TEXT, texto TEXT, criado_em TEXT);`;
-  const db = new SQL.Database(); db.exec(ddl); db.exec(extra);
+  const db = new SQL.Database(); db.exec(ddl); db.exec(extra); for (const m of [...legacyMigrations.MIGRATIONS.filter(x => x.version > 1).flatMap(x => x.sql), ...supernumerary.MIGRATION.sql]) db.exec(m); for (const c of supernumerary.MIGRATION.columns) db.exec(`ALTER TABLE ${c.table} ADD COLUMN ${c.column} ${c.definition}`);
   db.exec(`INSERT INTO usuarios(id,nome,usuario,senha,nivel,profissional_id) VALUES (1,'Dona','admin','${sha('123')}','admin',NULL),(2,'Dr. Legado','legado','${sha('senha-antiga-boa')}','medico',1),(3,'Balcão','balcao','textopuro99','recepcao',NULL);
     INSERT INTO profissionais(id,nome,especialidade,crm,percentual_repasse,uid) VALUES (1,'Dr. Legado','Cardiologia','CRM 1',30,'aa11'),(2,'Lia Psi','Psicologia','06/1',50,'bb22');
     INSERT INTO procedimentos(id,nome,valor_particular) VALUES (1,'Consulta',150.5);
@@ -78,12 +79,20 @@ async function legacyDir() {
     INSERT INTO grade_horarios(profissional_id,dia_semana,hora_inicio,hora_fim,intervalo_minutos) VALUES (1,0,'08:00','12:00',20),(1,6,'08:00','10:00',20);
     INSERT INTO documentos_templates(nome,conteudo) VALUES ('Atestado','{paciente_nome}');
     INSERT INTO configuracoes VALUES ('nome_clinica','Clínica Antiga');
-    INSERT INTO caixa(tipo,valor) VALUES ('entrada',10),('entrada',20);
+    INSERT INTO caixa(id,tipo,valor,forma_pagamento,data) VALUES (1,'entrada',10,'dinheiro','2026-06-01 10:00:00'),(2,'entrada',150.5,'pix','2026-06-09 10:00:00'),(3,'saida',5,'dinheiro','2026-06-02 10:00:00');
+    INSERT INTO financeiro_lancamentos(id,tipo,descricao,categoria_id,paciente_id,profissional_id,agenda_id,valor,vencimento_em,competencia,status,forma_pagamento,pago_em) VALUES (1,'receita','Consulta',1,1,1,1,150.5,'2026-06-09','2026-06','pago','pix','2026-06-09 10:00:00'),(2,'receita','Retorno pago',1,1,1,NULL,80,'2026-06-20','2026-06','pendente',NULL,NULL),(3,'despesa','Repasse junho',5,NULL,1,NULL,45.15,'2026-06-10','2026-06','pago','pix','2026-06-10'),(4,'despesa','Aluguel',5,NULL,NULL,NULL,0,'2026-06-10','2026-06','pendente',NULL,NULL);
+    INSERT INTO financeiro_caixa_links(financeiro_lancamento_id,caixa_id) VALUES (1,2); INSERT INTO repasses(id,profissional_id,periodo_inicio,periodo_fim,valor_bruto,percentual,valor_repasse,status) VALUES (1,1,'2026-06-01','2026-06-09',150.5,30,45.15,'pago'); INSERT INTO financeiro_repasse_links(financeiro_lancamento_id,repasse_id) VALUES (3,1);
+    INSERT INTO estoque_itens(id,nome,codigo,estoque_atual,estoque_minimo) VALUES (1,'Luva','L1',7,2); INSERT INTO estoque_movimentos(id,item_id,tipo,quantidade,delta,estoque_antes,estoque_depois,validade) VALUES (1,1,'entrada',10,10,0,10,'2027-01-01'),(2,1,'saida',2,-2,10,8,NULL); INSERT INTO procedimento_estoque(procedimento_id,item_id,quantidade) VALUES (1,1,0.5);
+    INSERT INTO convenios(id,nome,codigo) VALUES (1,'Saúde Fictícia','99'); INSERT INTO crm_pacientes(paciente_id,origem,proximo_contato_em) VALUES (1,'Indicação','2026-06-15'); INSERT INTO crm_interacoes(paciente_id,tipo,descricao) VALUES (1,'ligacao','Ligou'); INSERT INTO mensagens_whatsapp(tipo,origem_tipo,origem_id,dedupe_key,mensagem) VALUES ('retorno','agenda',1,'k','oi');`);
+  db.exec(`
     INSERT INTO prontuario_atendimentos(id,paciente_id,profissional_id,data_hora,subjetivo_queixa,peso) VALUES (1,1,1,'09/06/2026 09:05','texto velho',70),(2,2,2,'01/06/2026 10:00','sessão antiga',NULL);`);
   const put = (d, f) => { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), enc(JSON.stringify(Array.from(d.export())))); };
   const pro = new SQL.Database(db.export());
   pro.exec(`DELETE FROM prontuario_atendimentos WHERE profissional_id<>1; UPDATE pacientes SET alergias='Penicilina' WHERE id=1;
     INSERT INTO prontuario_atendimentos(id,paciente_id,profissional_id,data_hora,subjetivo_queixa,peso,frequencia_cardiaca,finalizado) VALUES (3,1,1,'10/06/2026, 08:00:00','registro novo','70','80 bpm',1),(4,2,1,'10/06/2026 08:30','rascunho',NULL,'irregular',0);
+    INSERT INTO exames_laboratoriais(id,paciente_id,data_coleta,laboratorio,status_revisao) VALUES (1,1,'2026-06-01','Lab','revisado'); INSERT INTO exames_resultados(exame_id,marcador,valor,unidade,referencia_min,referencia_max) VALUES (1,'Glicose',101,'mg/dL',70,99); INSERT INTO pendencias_clinicas(paciente_id,titulo) VALUES (1,'Rever exame');
+    INSERT INTO odontogramas(id,paciente_id) VALUES (1,1); INSERT INTO odontograma_elementos(id,external_id,odontograma_id,profissional_id,dente_referencia_fdi,indice,denticao) VALUES (1,'x1',1,1,18,1,'permanente'); INSERT INTO odontograma_condicoes(odontograma_id,dente,face,condicao,elemento_dental_id) VALUES (1,16,'oclusal','carie',NULL),(1,18,NULL,'fratura',1),(1,99,NULL,'carie',NULL);
+    INSERT INTO planos_tratamento(id,paciente_id,profissional_id,titulo,status) VALUES (1,1,1,'Plano velho','em_tratamento'); INSERT INTO plano_tratamento_itens(id,plano_id,procedimento_id,descricao,dente,quantidade,valor_unitario,desconto,status) VALUES (1,1,1,'Restauração',16,1,200,20,'realizado'),(2,1,NULL,'Limpeza',NULL,1.5,100,0,'planejado'); INSERT INTO orcamentos_odontologicos(id,plano_id,paciente_id,versao,status) VALUES (1,1,1,1,'cancelado'),(2,1,1,2,'parcial'); INSERT INTO orcamento_odontologico_itens(orcamento_id,plano_item_id,descricao,dente,quantidade,valor_unitario,desconto,status) VALUES (2,1,'Restauração',16,1,200,20,'aprovado'),(2,2,'Limpeza',NULL,1.5,100,0,'pendente');
     INSERT INTO prontuario_adendos VALUES (1,3,1,1,'Dr. Legado','erro','corrigido','2026-06-10 09:00:00');
     INSERT INTO documentos_emitidos(tipo,paciente_id,profissional_id,titulo,conteudo) VALUES ('atestado',1,1,'Atestado','texto do atestado');
     INSERT INTO arquivos_clinicos(id,paciente_id,categoria,nome_arquivo,caminho_arquivo) VALUES (1,1,'Exame','raio-x.png','C:\\\\Users\\\\x\\\\files\\\\u1.png'),(2,1,'Exame','sumiu.pdf','C:\\\\x\\\\nada.pdf');
@@ -100,8 +109,11 @@ test('migração do sistema antigo: traz tudo, conta tudo e não toca nos origin
   const r = (await c.post('/api/legacy/import')); assert.equal(r.status, 200, JSON.stringify(r.body));
   const { counts, problems, waiting } = r.body, n = k => [counts[k].found, counts[k].migrated];
   assert.deepEqual(n('pacientes'), [2, 2]); assert.deepEqual(n('usuarios'), [3, 3]); assert.deepEqual(n('agenda'), [4, 3]); assert.deepEqual(n('prontuario_atendimentos'), [4, 4]);
-  assert.deepEqual(n('arquivos_clinicos'), [2, 1]); assert.deepEqual(n('prontuario_adendos'), [1, 1]); assert.deepEqual(n('consentimentos'), [1, 1]); assert.equal(waiting.caixa, 2);
-  assert.deepEqual(problems.map(p => p.table).sort(), ['agenda', 'arquivos_clinicos', 'pacientes']);
+  assert.deepEqual(n('arquivos_clinicos'), [2, 1]); assert.deepEqual(n('prontuario_adendos'), [1, 1]); assert.deepEqual(n('consentimentos'), [1, 1]); assert.deepEqual(waiting, { mensagens_whatsapp: 1 });
+  assert.deepEqual(n('financeiro_lancamentos'), [4, 3]); assert.deepEqual(n('caixa'), [3, 3]); assert.deepEqual(n('odontograma_condicoes'), [3, 2]); assert.deepEqual(n('planos_tratamento'), [1, 1]);
+  const one = (sql, ...a) => Object.values(s.app.ctx.db.prepare(sql).get(...a))[0]; assert.equal(one('SELECT SUM(amount_cents) FROM payment'), 16050, 'caixa ligado ao lançamento não conta duas vezes'); assert.equal(one('SELECT SUM(amount_cents) FROM expense'), 5015); assert.equal(one('SELECT COUNT(*) FROM expense WHERE payout_id IS NOT NULL'), 1); assert.equal(one('SELECT SUM(delta_milli) FROM stock_move'), 7000, 'saldo igual ao que o antigo mostrava'); assert.equal(one("SELECT COUNT(*) FROM charge c WHERE appointment_id IS NOT NULL"), 1);
+  assert.deepEqual(s.app.ctx.db.prepare('SELECT description,unit_cents u,discount_cents d,decision,done_at IS NOT NULL AS done FROM quote_item ORDER BY position').all().map(x => ({ ...x })), [{ description: 'Restauração', u: 20000, d: 2000, decision: 'approved', done: 1 }, { description: 'Limpeza', u: 15000, d: 0, decision: 'pending', done: 0 }]);
+  assert.deepEqual(problems.map(p => p.table).sort(), ['agenda', 'arquivos_clinicos', 'financeiro_lancamentos', 'odontograma_condicoes', 'pacientes']);
   assert.deepEqual(tree(dir), before, 'originais intactos'); assert.ok(fs.existsSync(path.join(s.dir, 'legacy-original/data/clinic/clinic.db.enc')));
   assert.equal((await client(s.url).post('/api/legacy/import')).status, 403, 'não migra duas vezes');
   await c.login('admin', '123'); assert.equal((await c.get('/api/bootstrap')).body.code, 'PASSWORD_CHANGE');
