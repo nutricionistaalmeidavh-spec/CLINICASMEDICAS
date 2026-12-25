@@ -171,7 +171,7 @@
     if (typeof DB === 'undefined' || !DB?.query) return;
     ensureDashboardUi();
     const dataHoje = typeof hoje === 'function' ? hoje() : '';
-    const isoHoje = root.PlennusOperationsModel?.localIsoDate?.() || new Date().toISOString().slice(0, 10);
+    const isoHoje = window.PlennusOperationsModel?.localIsoDate?.() || new Date().toISOString().slice(0, 10);
     const mes = isoHoje.slice(0, 7);
     const role = typeof currentUser !== 'undefined' ? currentUser?.nivel : null;
 

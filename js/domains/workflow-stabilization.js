@@ -99,13 +99,13 @@
       };
     }
 
-    root.editarAlergiasRapido = function editarAlergiasSemPerderRascunho() {
+    root.editarAlergiasRapido = async function editarAlergiasSemPerderRascunho() {
       if (!root.selectedPepPacienteId && typeof selectedPepPacienteId === 'undefined') return;
       const patientId = typeof selectedPepPacienteId !== 'undefined' ? selectedPepPacienteId : root.selectedPepPacienteId;
       if (!patientId) return;
       const patient = root.DB.query('SELECT alergias,nome FROM pacientes WHERE id=?', [patientId])[0];
       if (!patient) return;
-      const next = prompt(`Editar alergias conhecidas de ${patient.nome}:\n(Deixe em branco se o paciente não possui alergias conhecidas)`, patient.alergias || '');
+      const next = await root.PlennusDialog.askText('Deixe em branco se não há alergia conhecida.', patient.alergias || '', { title: `Alergias de ${patient.nome}`, type: 'textarea' });
       if (next === null) return;
       root.DB.run('UPDATE pacientes SET alergias=? WHERE id=?', [next.trim(), patientId]);
       refreshPepHeader(patientId);
@@ -121,14 +121,59 @@
       root.selecionarPacientePep?.(pacienteId);
       root.__plennusCurrentAgendaId = Number(agendaId) || null;
       if (root.__plennusCurrentAgendaId) {
-        const existing = root.DB.query('SELECT id FROM prontuario_atendimentos WHERE agenda_id=? LIMIT 1', [root.__plennusCurrentAgendaId])[0];
-        const hidden = document.getElementById('pep-atendimento-id');
-        if (hidden && existing?.id) hidden.value = String(existing.id);
+        const existing = root.DB.query('SELECT id,finalizado FROM prontuario_atendimentos WHERE agenda_id=? LIMIT 1', [root.__plennusCurrentAgendaId])[0];
+        if (existing && Number(existing.finalizado) === 0) root.continuarRascunhoPep(existing.id);
+        else if (existing) {
+          root.__plennusCurrentAgendaId = null;
+          alert('O registro desta consulta já foi finalizado. Para corrigir, use o botão Adendo no histórico.');
+        }
       }
       root.openPatientWorkspace?.(pacienteId, 'pep');
     };
 
-    root.salvarAtendimentoPep = function salvarAtendimentoSemDuplicar() {
+    /** Reabre no formulário um registro ainda não finalizado. */
+    root.continuarRascunhoPep = function continuarRascunhoPep(id) {
+      const draft = root.DB.query('SELECT * FROM prontuario_atendimentos WHERE id=?', [id])[0];
+      if (!draft || Number(draft.finalizado) !== 0) return alert('Este registro já foi finalizado.');
+      const set = (field, value) => { const el = document.getElementById(field); if (el) el.value = value ?? ''; };
+      set('pep-atendimento-id', draft.id);
+      set('pep-profissional', draft.profissional_id);
+      set('pep-tipo-atendimento', draft.tipo_atendimento || 'Consulta');
+      set('pep-subjetivo', draft.subjetivo_queixa); set('pep-objetivo', draft.objetivo_exame);
+      set('pep-pa', draft.pressao_arterial); set('pep-fc', draft.frequencia_cardiaca); set('pep-temp', draft.temperatura);
+      set('pep-peso', draft.peso); set('pep-altura', draft.altura); set('pep-imc', draft.imc);
+      set('pep-avaliacao', draft.avaliacao_diagnostico); set('pep-cid10', draft.cid10);
+      set('pep-plano', draft.plano_conduta); set('pep-prescricao', draft.prescricao_medicamentos);
+      root.__plennusCurrentAgendaId = Number(draft.agenda_id) || null;
+      const label = document.getElementById('pep-data-atendimento');
+      if (label) label.textContent = `Rascunho de ${draft.data_hora}`;
+    };
+
+    root.finalizarAtendimentoPep = function finalizarAtendimentoPep() {
+      if (!confirm('Finalizar o registro? Depois disso ele não pode mais ser alterado, só complementado por adendo.')) return;
+      return root.salvarAtendimentoPep(true);
+    };
+
+    root.adicionarAdendoPep = async function adicionarAdendoPep(id) {
+      const encounter = root.DB.query('SELECT * FROM prontuario_atendimentos WHERE id=?', [id])[0];
+      if (!encounter) return;
+      const answer = await root.PlennusDialog.ask({
+        title: 'Adendo ao registro',
+        message: `Registro de ${encounter.data_hora}. O texto original continua igual; o adendo entra logo abaixo, com seu nome e a data.`,
+        fields: [{ name: 'motivo', label: 'Motivo' }, { name: 'texto', label: 'Texto do adendo', type: 'textarea' }],
+        confirmLabel: 'Salvar adendo',
+        validate: values => !values.motivo.trim() ? 'Informe o motivo.' : !values.texto.trim() ? 'Escreva o adendo.' : null
+      });
+      if (!answer) return;
+      const author = (typeof currentUser !== 'undefined' && currentUser?.nome) || 'Profissional';
+      try {
+        root.DB.run(`INSERT INTO prontuario_adendos (atendimento_id,paciente_id,profissional_id,autor_nome,motivo,texto)
+          VALUES (?,?,?,?,?,?)`, [id, encounter.paciente_id, encounter.profissional_id, author, answer.motivo.trim(), answer.texto.trim()]);
+        root.carregarTimelinePep?.(encounter.paciente_id);
+      } catch (error) { alert(`Não foi possível salvar o adendo: ${error.message}`); }
+    };
+
+    root.salvarAtendimentoPep = function salvarAtendimentoSemDuplicar(finalizar = false) {
       const patientId = typeof selectedPepPacienteId !== 'undefined' ? selectedPepPacienteId : root.selectedPepPacienteId;
       if (!patientId) return alert('Selecione um paciente para registrar o atendimento.');
       const professionalId = document.getElementById('pep-profissional')?.value;
@@ -157,19 +202,20 @@
             root.DB.run(`UPDATE prontuario_atendimentos SET
               paciente_id=?,profissional_id=?,data_hora=?,tipo_atendimento=?,subjetivo_queixa=?,objetivo_exame=?,
               pressao_arterial=?,frequencia_cardiaca=?,temperatura=?,peso=?,altura=?,imc=?,avaliacao_diagnostico=?,
-              cid10=?,plano_conduta=?,prescricao_medicamentos=?,agenda_id=COALESCE(?,agenda_id)
-              WHERE id=?`, [...payload, agendaId, encounterId]);
+              cid10=?,plano_conduta=?,prescricao_medicamentos=?,agenda_id=COALESCE(?,agenda_id),finalizado=?
+              WHERE id=?`, [...payload, agendaId, finalizar ? 1 : 0, encounterId]);
           } else {
             root.DB.run(`INSERT INTO prontuario_atendimentos
               (paciente_id,profissional_id,data_hora,tipo_atendimento,subjetivo_queixa,objetivo_exame,
                pressao_arterial,frequencia_cardiaca,temperatura,peso,altura,imc,avaliacao_diagnostico,
-               cid10,plano_conduta,prescricao_medicamentos,agenda_id)
-              VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [...payload, agendaId]);
+               cid10,plano_conduta,prescricao_medicamentos,agenda_id,finalizado)
+              VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [...payload, agendaId, finalizar ? 1 : 0]);
             encounterId = root.DB.getLastId();
           }
         });
-        if (hidden) hidden.value = String(encounterId);
-        alert('Atendimento salvo com sucesso no prontuário do paciente!');
+        if (hidden) hidden.value = finalizar ? '' : String(encounterId);
+        alert(finalizar ? 'Registro finalizado.' : 'Rascunho salvo. Finalize quando terminar.');
+        if (finalizar) root.novoAtendimentoPep?.();
         root.carregarTimelinePep?.(patientId);
         root.refreshPatientWorkspace?.(patientId, 'pep');
       } catch (error) {
@@ -358,17 +404,17 @@
   function installFinanceFixes() {
     const finance = root.PlennusFinanceAdvanced;
     if (!finance) return;
-    finance.liquidarLancamento = function liquidarSemBaixaAcidental(id) {
+    finance.liquidarLancamento = async function liquidarSemBaixaAcidental(id) {
       const role = typeof currentUser !== 'undefined' ? currentUser?.nivel : null;
       if (!['admin','recepcao'].includes(role)) return alert('Acesso financeiro não autorizado.');
       let entry = root.DB.query('SELECT * FROM financeiro_lancamentos WHERE id=?', [id])[0];
       if (!entry || entry.status === 'cancelado') return;
       let method = entry.forma_pagamento || null;
       if (entry.status !== 'pago' && !method) {
-        const answer = prompt('Forma de pagamento: dinheiro, pix, cartao_credito, cartao_debito, boleto, transferencia, convenio ou outro', 'pix');
-        if (answer === null) return;
-        method = root.PlennusOperationsModel.PAYMENT_METHODS.includes(answer) ? answer : null;
-        if (!method) return alert('Forma de pagamento inválida. A baixa não foi realizada.');
+        method = await finance.askPaymentMethod();
+        if (!method) return;
+        entry = root.DB.query('SELECT * FROM financeiro_lancamentos WHERE id=?', [id])[0];
+        if (!entry || entry.status === 'cancelado') return;
       }
       try {
         transact(() => {

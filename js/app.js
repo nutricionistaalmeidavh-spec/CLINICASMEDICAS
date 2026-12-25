@@ -39,9 +39,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     setupTabs();
     window.PlennusGlobalSearch?.setupGlobalSearch();
     await window.PlennusCommercialServices?.setup();
-    if (window.__initialPassword) {
-      alert(`Primeiro acesso criado. Usuário: admin\nSenha temporária: ${window.__initialPassword}\nGuarde-a em local seguro.`);
-    }
+    await window.PlennusFirstAccess?.refresh();
     document.getElementById('login-pass').addEventListener('keydown', e => {
       if (e.key === 'Enter') fazerLogin();
     });

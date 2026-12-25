@@ -2,7 +2,7 @@
   const DEFAULT_ROLES = ['admin', 'medico', 'recepcao'];
   const ROLE_META = {
     admin: { label: 'Administrador', className: 'badge-admin' },
-    medico: { label: 'Médico / Profissional', className: 'badge-medico' },
+    medico: { label: 'Profissional', className: 'badge-medico' },
     recepcao: { label: 'Recepção', className: 'badge-recepcao' },
   };
 

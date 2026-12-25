@@ -107,7 +107,9 @@ function imprimirResumoTimeline(atendimentoId) {
     <p><strong>Exame Físico:</strong> ${escapeHTML(at.objetivo_exame || 'Sem alterações')}</p>
     <p><strong>Diagnóstico:</strong> ${at.cid10 ? '[' + escapeHTML(at.cid10) + '] ' : ''}${escapeHTML(at.avaliacao_diagnostico || 'Sem diagnóstico')}</p>
     <p><strong>Conduta:</strong> ${escapeHTML(at.plano_conduta || 'Sem orientações')}</p>
-    ${at.prescricao_medicamentos ? `<p><strong>Prescrição:</strong><br>${escapeHTML(at.prescricao_medicamentos).replace(/\n/g, '<br>')}</p>` : ''}`;
+    ${at.prescricao_medicamentos ? `<p><strong>Prescrição:</strong><br>${escapeHTML(at.prescricao_medicamentos).replace(/\n/g, '<br>')}</p>` : ''}
+    ${Number(at.finalizado ?? 1) === 1 ? '' : '<p><strong>RASCUNHO: registro ainda não finalizado.</strong></p>'}
+    ${DB.query('SELECT * FROM prontuario_adendos WHERE atendimento_id=? ORDER BY id', [at.id]).map(item => `<p><strong>Adendo de ${escapeHTML(item.criado_em)} (${escapeHTML(item.autor_nome)}).</strong> Motivo: ${escapeHTML(item.motivo)}<br>${escapeHTML(item.texto).replace(/\n/g, '<br>')}</p>`).join('')}`;
   enviarParaImpressaoDireta(gerarHtmlDocumentoTimbrado({ titulo: 'Registro de Atendimento Prontuário', paciente: pac, profissional: prof, corpoHtml: corpo, tipoDoc: 'resumo' }));
 }
 

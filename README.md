@@ -169,12 +169,13 @@ A aplicação foi estruturada para concentrar a jornada operacional da clínica 
 
 ## Acesso inicial
 
-A instalação pode possuir a credencial inicial de bootstrap:
+A instalação não vem com usuário nem senha. No primeiro acesso, a clínica cria a conta de administrador, com senha de pelo menos 10 caracteres.
 
-- **Usuário:** `admin`
-- **Senha inicial:** `123`
+Contas antigas que ainda usam a senha `123` precisam trocá-la ao entrar.
 
-A senha `123` **não pode permanecer em uso**. No primeiro acesso com essa senha, o sistema exige a definição imediata de uma nova senha com pelo menos 10 caracteres antes de liberar a aplicação.
+## Prontuário
+
+O registro começa como rascunho. Depois de finalizado, não pode ser alterado nem apagado: a trava fica no banco. A correção é feita por adendo, com motivo, autor e data.
 
 ## Persistência e backup
 
@@ -202,7 +203,7 @@ O desktop usa `electron-updater` com GitHub Releases.
 
 Fluxo:
 
-`main → GitHub Actions → testes → build Windows → GitHub Release → electron-updater`
+`pedido manual com "publicar" → testes → build Windows → GitHub Release → electron-updater`
 
 O workflow gera e valida:
 
@@ -259,6 +260,10 @@ npm run build
 
 O instalador é gerado em `dist/`.
 
+## Base nova
+
+A próxima versão (React, servidor local e SQLite) está em [`next/`](next/README.md) e ainda não entra no instalador. O andamento está em [docs/ROADMAP.md](docs/ROADMAP.md).
+
 ## Arquitetura resumida
 
 ```text
@@ -308,3 +313,7 @@ Renderer
 - Assinatura eletrônica externa de documentos clínicos não faz parte do escopo atual.
 - O desktop mantém arquitetura local-first e não depende de Cloudflare para atualizações.
 - Atualizações do desktop são distribuídas por GitHub Releases.
+
+## Publicar uma versão
+
+Entrar na `main` não publica nada. Para publicar o instalador e a atualização automática dos clientes: Actions, **Plennus Desktop Release**, Run workflow na `main`, com **publicar** marcado. Sem marcar, o workflow só gera o instalador para teste.

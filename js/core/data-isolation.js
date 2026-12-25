@@ -1,12 +1,14 @@
 (function (root, factory) {
-  const api = factory();
+  const recordLock = typeof module === 'object' && module.exports ? require('./record-lock') : null;
+  const api = factory(() => recordLock || root?.PlennusRecordLock);
   if (typeof module === 'object' && module.exports) module.exports = api;
   if (root) root.PlennusDataIsolation = api;
-})(typeof window !== 'undefined' ? window : globalThis, function () {
+})(typeof window !== 'undefined' ? window : globalThis, function (getRecordLock) {
   const ROLES = Object.freeze({ ADMIN: 'admin', PROFESSIONAL: 'medico', RECEPTION: 'recepcao' });
 
   const CLINICAL_TABLES = new Set([
     'prontuario_atendimentos',
+    'prontuario_adendos',
     'documentos_emitidos',
     'arquivos_clinicos',
     'consentimentos',
@@ -223,6 +225,12 @@
     database.run('DELETE FROM __plennus_allowed_patients');
     patients.forEach(id => database.run('INSERT OR IGNORE INTO __plennus_allowed_patients (id) VALUES (?)', [id]));
 
+    // Aqui só se monta a cópia filtrada do profissional: a trava sai para filtrar e volta em seguida.
+    const recordLock = getRecordLock();
+    const locked = tableExists(database, 'prontuario_adendos');
+    if (locked) recordLock.dropTriggers(database);
+
+    if (locked) database.run('DELETE FROM prontuario_adendos WHERE profissional_id IS NULL OR profissional_id<>?', [professional]);
     executeIfTable(database, 'prontuario_atendimentos', 'DELETE FROM prontuario_atendimentos WHERE profissional_id IS NULL OR profissional_id<>?', [professional]);
     executeIfTable(database, 'documentos_emitidos', 'DELETE FROM documentos_emitidos WHERE profissional_id IS NULL OR profissional_id<>?', [professional]);
     executeIfTable(database, 'planos_tratamento', 'DELETE FROM planos_tratamento WHERE profissional_id IS NULL OR profissional_id<>?', [professional]);
@@ -271,6 +279,7 @@
     executeIfTable(database, 'audit_log', 'DELETE FROM audit_log');
     executeIfTable(database, 'import_history', 'DELETE FROM import_history');
 
+    if (locked) recordLock.createTriggers(database);
     database.run('DROP TABLE IF EXISTS __plennus_allowed_patients');
     database.run('PRAGMA foreign_keys=ON');
     return { professionalId: professional, patientCount: patients.length };

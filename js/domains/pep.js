@@ -129,7 +129,10 @@ function carregarTimelinePep(pacienteId) {
     container.innerHTML = `<div class="card" style="text-align:center;padding:30px 10px;background:#FAFAFA;"><p class="text-muted">Nenhum atendimento anterior registrado para este paciente.</p><button class="btn btn-primary btn-sm mt-10" onclick="novoAtendimentoPep()">Iniciar Primeiro Atendimento</button></div>`;
     return;
   }
+  const adendos = DB.query('SELECT * FROM prontuario_adendos WHERE paciente_id=? ORDER BY id', [pacienteId]);
   container.innerHTML = atendimentos.map(at => {
+    const finalizado = Number(at.finalizado ?? 1) === 1;
+    const adendosHtml = adendos.filter(item => item.atendimento_id === at.id).map(item => `<div style="border-left:3px solid #0277BD;padding:4px 10px;margin-top:6px;font-size:12px;"><strong>Adendo de ${escapeHTML(item.criado_em)} · ${escapeHTML(item.autor_nome)}</strong><br>Motivo: ${escapeHTML(item.motivo)}<br>${escapeHTML(item.texto).replace(/\n/g, '<br>')}</div>`).join('');
     const vitalsParts = [];
     if (at.pressao_arterial) vitalsParts.push(`PA: ${escapeHTML(at.pressao_arterial)}`);
     if (at.frequencia_cardiaca) vitalsParts.push(`FC: ${at.frequencia_cardiaca} bpm`);
@@ -142,20 +145,21 @@ function carregarTimelinePep(pacienteId) {
       <div class="timeline-item">
         <div class="timeline-date"><span>📅 ${at.data_hora} • <strong>${escapeHTML(at.tipo_atendimento || 'Consulta')}</strong></span><span style="color:var(--primary);">${escapeHTML(at.profissional_nome || 'Médico')}</span></div>
         <div class="timeline-content">
-          ${cidStr}<strong>${escapeHTML(at.avaliacao_diagnostico || 'Sem diagnóstico formal')}</strong>${vitalsStr}
+          ${finalizado ? '' : '<span class="badge-role badge-recepcao">Rascunho</span> '}${cidStr}<strong>${escapeHTML(at.avaliacao_diagnostico || 'Sem diagnóstico formal')}</strong>${vitalsStr}
           ${at.subjetivo_queixa ? `<p style="margin-top:4px;"><strong>Queixa:</strong> ${escapeHTML(at.subjetivo_queixa)}</p>` : ''}
           ${at.plano_conduta ? `<p style="margin-top:4px;"><strong>Conduta:</strong> ${escapeHTML(at.plano_conduta)}</p>` : ''}
           ${at.prescricao_medicamentos ? `<div style="background:#F1F8E9;border:1px solid #DCEDC8;padding:6px 10px;border-radius:6px;margin-top:6px;font-size:12px;"><strong>💊 Prescrição:</strong><br>${escapeHTML(at.prescricao_medicamentos).replace(/\n/g, '<br>')}</div>` : ''}
+          ${adendosHtml}
         </div>
-        <div style="margin-top:8px;display:flex;gap:6px;">${at.prescricao_medicamentos ? `<button class="btn btn-sm btn-success" style="height:26px;font-size:11px;padding:0 8px;" onclick="reimprimirReceitaTimeline(${at.id})">🖨️ Imprimir Receita</button>` : ''}<button class="btn btn-sm btn-info" style="height:26px;font-size:11px;padding:0 8px;" onclick="imprimirResumoTimeline(${at.id})">📄 Resumo Completo</button></div>
+        <div style="margin-top:8px;display:flex;gap:6px;">${finalizado ? `<button class="btn btn-sm btn-secondary" style="height:26px;font-size:11px;padding:0 8px;" onclick="adicionarAdendoPep(${at.id})">Adendo</button>` : `<button class="btn btn-sm btn-primary" style="height:26px;font-size:11px;padding:0 8px;" onclick="continuarRascunhoPep(${at.id})">Continuar rascunho</button>`}${at.prescricao_medicamentos ? `<button class="btn btn-sm btn-success" style="height:26px;font-size:11px;padding:0 8px;" onclick="reimprimirReceitaTimeline(${at.id})">🖨️ Imprimir Receita</button>` : ''}<button class="btn btn-sm btn-info" style="height:26px;font-size:11px;padding:0 8px;" onclick="imprimirResumoTimeline(${at.id})">📄 Resumo Completo</button></div>
       </div>`;
   }).join('');
 }
 
-function editarAlergiasRapido() {
+async function editarAlergiasRapido() {
   if (!selectedPepPacienteId) return;
   const p = DB.query('SELECT alergias, nome FROM pacientes WHERE id=?', [selectedPepPacienteId])[0];
-  const nova = prompt(`Editar alergias conhecidas de ${p.nome}:\n(Deixe em branco se o paciente não possui alergias conhecidas)`, p.alergias || '');
+  const nova = await window.PlennusDialog.askText('Deixe em branco se não há alergia conhecida.', p.alergias || '', { title: `Alergias de ${p.nome}`, type: 'textarea' });
   if (nova !== null) {
     DB.run('UPDATE pacientes SET alergias=? WHERE id=?', [nova.trim(), selectedPepPacienteId]);
     selecionarPacientePep(selectedPepPacienteId);

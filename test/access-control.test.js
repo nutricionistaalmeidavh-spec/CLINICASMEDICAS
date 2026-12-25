@@ -35,7 +35,7 @@ test('keeps current role landing pages', () => {
 
 test('keeps role labels and badge classes used by the current UI', () => {
   assert.deepEqual(getRoleMeta('admin'), { label: 'Administrador', className: 'badge-admin' });
-  assert.deepEqual(getRoleMeta('medico'), { label: 'Médico / Profissional', className: 'badge-medico' });
+  assert.deepEqual(getRoleMeta('medico'), { label: 'Profissional', className: 'badge-medico' });
 });
 
 test('page permission matrix blocks direct navigation to clinical modules outside professional sessions', () => {

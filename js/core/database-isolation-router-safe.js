@@ -11,7 +11,8 @@
     getLastId: dbApi.getLastId.bind(dbApi),
     export: dbApi.export.bind(dbApi),
     restoreValidated: dbApi.restoreValidated.bind(dbApi),
-    isReady: dbApi.isReady.bind(dbApi)
+    isReady: dbApi.isReady.bind(dbApi),
+    inTransaction: () => Boolean(dbApi.inTransaction?.())
   };
 
   let sqlModule = null;
@@ -21,6 +22,7 @@
   let networkClientMode = false;
   let clinicSaveQueue = Promise.resolve();
   let professionalSaveQueue = Promise.resolve();
+  let pendingStatements = [];
 
   function desktopIsolationApi() { return root.electronAPI?.dataIsolation || null; }
 
@@ -46,7 +48,7 @@
 
   function queueClinicSave() {
     const api = desktopIsolationApi();
-    if (!api?.saveClinic || !clinicStore.isReady()) return Promise.resolve({ ok: true, skipped: true });
+    if (!api?.saveClinic || !clinicStore.isReady() || clinicStore.inTransaction()) return Promise.resolve({ ok: true, skipped: true });
     const bytes = Array.from(clinicStore.export() || []);
     clinicSaveQueue = clinicSaveQueue.catch(() => {}).then(() => api.saveClinic(bytes)).then(result => {
       if (result?.ok === false) throw new Error(result.error || 'Falha ao persistir clinic.db');
@@ -151,12 +153,16 @@
   function query(sql, params = []) {
     if (shouldRouteClinical(sql)) {
       assertProfessionalClinicalSession();
+      // Dentro da transação, a leitura precisa enxergar o que acabou de ser gravado nela.
+      if (clinicStore.inTransaction() && pendingStatements.some(isolation.touchesClinicalTable)) return clinicStore.query(sql, params);
       return querySqlJs(professionalDb, sql, params);
     }
     return clinicStore.query(sql, params);
   }
 
   function run(sql, params = []) {
+    const wasInTransaction = clinicStore.inTransaction();
+    if (wasInTransaction || /^\s*BEGIN\b/i.test(sql)) return runInTransaction(sql, params);
     if (shouldRouteClinical(sql)) {
       assertProfessionalClinicalSession();
       // O shadow local continua existindo para compatibilidade de backup da Entrega A.
@@ -169,6 +175,24 @@
     const result = clinicStore.run(sql, params);
     queueClinicSave();
     mirrorTouchedSharedTables(sql);
+    return result;
+  }
+
+  /** Cópias e gravação em disco esperam o fim da transação: exportar no meio a encerraria. */
+  function runInTransaction(sql, params) {
+    if (!bootstrapMode && accessSession && isolation.touchesClinicalTable(sql)) assertProfessionalClinicalSession();
+    let result;
+    try { result = clinicStore.run(sql, params); }
+    catch (error) {
+      if (!clinicStore.inTransaction()) pendingStatements = [];
+      throw error;
+    }
+    if (clinicStore.inTransaction()) { pendingStatements.push(sql); return result; }
+    const statements = /^\s*ROLLBACK\b/i.test(sql) ? [] : pendingStatements;
+    pendingStatements = [];
+    queueClinicSave();
+    if (professionalDb && statements.some(isolation.touchesClinicalTable)) replaceProfessionalFromClinic();
+    else statements.forEach(mirrorTouchedSharedTables);
     return result;
   }
 

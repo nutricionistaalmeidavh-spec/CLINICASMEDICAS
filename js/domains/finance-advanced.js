@@ -188,12 +188,24 @@
     return payoutId;
   }
 
-  function liquidarLancamento(id) {
+  /** Pergunta a forma de pagamento. Cancelar não dá baixa. */
+  async function askPaymentMethod() {
+    const labels = { dinheiro: 'Dinheiro', pix: 'Pix', cartao_credito: 'Cartão de crédito', cartao_debito: 'Cartão de débito', boleto: 'Boleto', transferencia: 'Transferência', convenio: 'Convênio', outro: 'Outro' };
+    const answer = await root.PlennusDialog.ask({
+      title: 'Dar baixa no lançamento',
+      fields: [{ name: 'method', label: 'Forma de pagamento', value: 'pix', options: model.PAYMENT_METHODS.map(value => ({ value, label: labels[value] || value })) }],
+      confirmLabel: 'Dar baixa'
+    });
+    return answer?.method || null;
+  }
+
+  async function liquidarLancamento(id) {
     if (!canAccess()) return alert('Acesso financeiro não autorizado.');
     const entry = DB.query('SELECT * FROM financeiro_lancamentos WHERE id=?', [id])[0];
     if (!entry || entry.status === 'cancelado') return;
     if (entry.status !== 'pago') {
-      const method = entry.forma_pagamento || prompt('Forma de pagamento: dinheiro, pix, cartao_credito, cartao_debito, boleto, transferencia, convenio ou outro', 'pix') || 'outro';
+      const method = entry.forma_pagamento || await askPaymentMethod();
+      if (!method) return;
       const safeMethod = model.PAYMENT_METHODS.includes(method) ? method : 'outro';
       DB.run(`UPDATE financeiro_lancamentos SET status='pago',forma_pagamento=?,pago_em=?,atualizado_em=datetime('now','localtime') WHERE id=?`, [
         safeMethod, model.localIsoDate(), id
@@ -327,6 +339,7 @@
   }
 
   const api = {
+    askPaymentMethod,
     ensureFinanceUi,
     carregarFinanceiroAvancado,
     registrarLancamento,

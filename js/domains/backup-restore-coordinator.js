@@ -5,14 +5,8 @@
     return typeof access?.canManageBackups === 'function' ? access.canManageBackups(role) : role === 'admin';
   }
 
-  function requestBackupPassword() {
-    const password = prompt('Senha do backup (mínimo 10 caracteres):');
-    if (password == null) return null;
-    if (password.length < 10) {
-      alert('A senha do backup deve ter pelo menos 10 caracteres.');
-      return null;
-    }
-    return password;
+  async function requestBackupPassword() {
+    return root.solicitarSenhaBackup(false);
   }
 
   async function cancelAttachmentSession(sessionId) {
@@ -96,7 +90,7 @@
     if (!confirm('ATENÇÃO: Restaurar um backup substituirá os dados atuais. O V3 cria um snapshot de segurança antes da troca. Deseja continuar?')) return;
     if (!root.electronAPI) return alert('Restauração disponível apenas no aplicativo Electron.');
 
-    const password = requestBackupPassword();
+    const password = await requestBackupPassword();
     if (!password) return;
 
     const composite = await restoreCompositeBackup(password);

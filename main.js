@@ -289,7 +289,8 @@ ipcMain.handle('carregar-banco', () => {
     return JSON.parse(safeStorage.decryptString(encrypted));
   } catch (error) {
     console.error('Não foi possível ler o banco local:', error);
-    return null;
+    // Nunca devolver vazio aqui: a tela criaria um banco novo por cima do existente.
+    throw new Error('O banco desta clínica existe, mas não pôde ser aberto. Nada foi alterado. Restaure um backup ou fale com o suporte.');
   }
 });
 

@@ -1,0 +1,41 @@
+{
+  "name": "plennus-clinic-next",
+  "version": "2.0.0-alpha.1",
+  "private": true,
+  "type": "module",
+  "description": "Nova base do Plennus Clinic: servidor local, SQLite e interface React",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.16"
+  },
+  "scripts": {
+    "server": "node server/src/index.mjs",
+    "demo": "node server/src/index.mjs --demo",
+    "ui:dev": "vite --config ui/vite.config.ts",
+    "build": "tsc -p ui/tsconfig.json && vite build --config ui/vite.config.ts",
+    "test": "node --disable-warning=ExperimentalWarning --test server/test/*.test.mjs",
+    "test:e2e": "node --disable-warning=ExperimentalWarning --test --test-concurrency=1 e2e/*.e2e.mjs",
+    "desktop": "electron desktop/main.cjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/work-sans": "^5.3.1",
+    "pdfkit": "^0.21.0",
+    "qrcode": "^1.5.4",
+    "selfsigned": "^5.5.0",
+    "sql.js": "^1.14.2"
+  },
+  "devDependencies": {
+    "@mantine/core": "^9.9.2",
+    "@mantine/hooks": "^9.9.2",
+    "@mantine/notifications": "^9.9.2",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "lucide-react": "^1.96.0",
+    "playwright-core": "^1.55.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}
