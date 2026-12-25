@@ -1,4 +1,4 @@
-# Plennus Clinic
+# ArtiSys Clínica
 
 O sistema que vai no instalador. O código da raiz é o antigo, mantido para testar a migração.
 

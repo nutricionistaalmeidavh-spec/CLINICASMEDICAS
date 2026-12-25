@@ -87,7 +87,7 @@ export function createAuth(db, now, vault) {
       if (step === null) { const n = (f?.n ?? 0) + 1; failures.set(key, { n: n >= TRIES ? 0 : n, until: n >= TRIES ? t + LOCK_MS : 0 }); throw new HttpError(401, 'TOTP', code ? 'Código incorreto ou já usado' : 'Digite o código do aplicativo autenticador'); }
       failures.delete(key); db.prepare('UPDATE operator_account SET totp_last=? WHERE id=?').run(step, row.id);
     },
-    totpStart(ctx) { const secret = newSecret(); setup.set(ctx.user.id, secret); return { secret, uri: `otpauth://totp/${encodeURIComponent(`Plennus:${ctx.user.username}`)}?secret=${secret}&issuer=Plennus` }; },
+    totpStart(ctx) { const secret = newSecret(); setup.set(ctx.user.id, secret); return { secret, uri: `otpauth://totp/${encodeURIComponent(`ArtiSys Clínica:${ctx.user.username}`)}?secret=${secret}&issuer=${encodeURIComponent('ArtiSys Clínica')}` }; },
     totpConfirm(ctx, { code, password }) { verify(ctx.user.username, password); const secret = setup.get(ctx.user.id) ?? bad('Comece de novo'), step = verifyTotp(secret, code, now().getTime()); if (step === null) bad('Código incorreto. Confira a hora do celular.'); setup.delete(ctx.user.id); db.prepare('UPDATE operator_account SET totp_sealed=?,totp_last=? WHERE id=?').run(vault.seal(secret, `totp:${ctx.user.id}`), step, ctx.user.id); audit(ctx, 'TOTP_ON', 'operator', ctx.user.id); return { ok: true }; },
     configured, insert, verify, start, current, dropSessions,
     logout: token => token && sessions.delete(sha(token)),

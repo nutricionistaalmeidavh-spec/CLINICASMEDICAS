@@ -260,10 +260,10 @@ export async function createApp({ dataDir, now = () => new Date(), protector, le
   });
   get('/backups', 'backup:manage', () => ({ items: listBackups(base), legacy: importReport(db) }), { local: true });
   add('POST', '/backups', 'backup:manage', async c => { const r = await createBackup(base, c.body.password); audit(c, 'BACKUP_CREATED', 'backup', null, { size: r.size }); return { status: 201, body: r }; }, { local: true });
-  get('/backups/(plennus-[\\w-]+\\.plbackup)', 'backup:manage', (c, m) => { const f = path.join(base.backupsDir, m[1]); if (!NAME.test(m[1]) || !fs.existsSync(f)) missing('Backup não encontrado'); return { stream: f, type: 'application/octet-stream', name: m[1], download: true }; }, { local: true });
+  get('/backups/(clinica-[\\w-]+\\.plbackup)', 'backup:manage', (c, m) => { const f = path.join(base.backupsDir, m[1]); if (!NAME.test(m[1]) || !fs.existsSync(f)) missing('Backup não encontrado'); return { stream: f, type: 'application/octet-stream', name: m[1], download: true }; }, { local: true });
   add('POST', '/backups/upload', 'backup:manage', async c => {
     fs.mkdirSync(base.backupsDir, { recursive: true, mode: 0o700 });
-    const name = `plennus-trazido-${Date.now()}.plbackup`, file = path.join(base.backupsDir, name), out = fs.createWriteStream(`${file}.tmp`, { mode: 0o600 });
+    const name = `clinica-trazido-${Date.now()}.plbackup`, file = path.join(base.backupsDir, name), out = fs.createWriteStream(`${file}.tmp`, { mode: 0o600 });
     try { const { pipeline } = await import('node:stream/promises'); await pipeline(c.req, out); fs.renameSync(`${file}.tmp`, file); } finally { fs.rmSync(`${file}.tmp`, { force: true }); }
     return { status: 201, body: { fileName: name } };
   }, { local: true, stream: true });

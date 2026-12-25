@@ -1,4 +1,4 @@
-name: Plennus Desktop Release
+name: Instalador ArtiSys Clínica
 
 on:
   # Entrar na main não publica nada. Os clientes atualizam sozinhos a partir da release,
@@ -61,7 +61,7 @@ jobs:
 
       - name: Conferir os arquivos da atualização
         run: |
-          foreach ($file in @("dist/Plennus-Clinic-Setup-$env:DESKTOP_VERSION.exe", "dist/Plennus-Clinic-Setup-$env:DESKTOP_VERSION.exe.blockmap", "dist/latest.yml")) {
+          foreach ($file in @("dist/ArtiSys-Clinica-Setup-$env:DESKTOP_VERSION.exe", "dist/ArtiSys-Clinica-Setup-$env:DESKTOP_VERSION.exe.blockmap", "dist/latest.yml")) {
             if (-not (Test-Path $file)) { throw "Faltou: $file" }
           }
 
@@ -69,20 +69,23 @@ jobs:
         # Mesmo identificador, mesma pasta de dados: o novo tem que substituir o antigo sem tocar nos arquivos do cliente.
         run: |
           New-Item -ItemType Directory anterior -Force | Out-Null
-          gh release download --repo ${{ github.repository }} --pattern "Plennus-Clinic-Setup-*.exe" --dir anterior
+          gh release download --repo ${{ github.repository }} --pattern "*-Setup-*.exe" --dir anterior
           $old = (Get-ChildItem anterior/*.exe)[0].FullName
           $dir = "$env:LOCALAPPDATA\Programs\plennus-teste"
           Start-Process $old -ArgumentList '/S', '/currentuser', "/D=$dir" -Wait
-          if (-not (Test-Path "$dir\Plennus Clinic.exe")) { throw 'A versão anterior não instalou' }
+          $oldExe = @(Get-ChildItem "$dir\*.exe" | Where-Object { $_.Name -notlike 'Uninstall*' })
+          if ($oldExe.Count -ne 1) { throw 'A versão anterior não instalou' }
           $data = "$env:APPDATA\plennus-clinic"; New-Item -ItemType Directory $data -Force | Out-Null
           Set-Content "$data\dado-do-cliente.txt" 'intacto'
-          Start-Process (Resolve-Path "dist/Plennus-Clinic-Setup-$env:DESKTOP_VERSION.exe") -ArgumentList '/S', '/currentuser', "/D=$dir" -Wait
+          Start-Process (Resolve-Path "dist/ArtiSys-Clinica-Setup-$env:DESKTOP_VERSION.exe") -ArgumentList '/S', '/currentuser', "/D=$dir" -Wait
           if ((Get-Content "$data\dado-do-cliente.txt") -ne 'intacto') { throw 'A pasta de dados foi alterada' }
-          $v = (Get-Item "$dir\Plennus Clinic.exe").VersionInfo.ProductVersion
+          $exe = @(Get-ChildItem "$dir\*.exe" | Where-Object { $_.Name -notlike 'Uninstall*' })
+          if ($exe.Count -ne 1 -or $exe[0].Name -ne 'ArtiSys Clinica.exe') { throw "Programas na pasta: $($exe.Name -join ', ')" }
+          $v = $exe[0].VersionInfo.ProductVersion
           if (-not $v.StartsWith($env:DESKTOP_VERSION)) { throw "Ficou a versão $v" }
-          $n = @(Get-ChildItem HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall | Get-ItemProperty | Where-Object { $_.DisplayName -like 'Plennus Clinic*' }).Count
+          $n = @(Get-ChildItem HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall | Get-ItemProperty | Where-Object { $_.DisplayName -like 'Plennus Clinic*' -or $_.DisplayName -like 'ArtiSys Cl*nica*' }).Count
           if ($n -ne 1) { throw "Há $n instalações registradas, devia haver uma" }
-          "INSTALLED=$dir\Plennus Clinic.exe" >> $env:GITHUB_ENV
+          "INSTALLED=$dir\ArtiSys Clinica.exe" >> $env:GITHUB_ENV
 
       - name: Usar o programa instalado
         run: node --disable-warning=ExperimentalWarning --test e2e/desktop.e2e.mjs
@@ -91,10 +94,10 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Plennus-Clinic-${{ env.DESKTOP_VERSION }}-Windows
+          name: ArtiSys-Clinica-${{ env.DESKTOP_VERSION }}-Windows
           path: |
-            next/dist/Plennus-Clinic-Setup-${{ env.DESKTOP_VERSION }}.exe
-            next/dist/Plennus-Clinic-Setup-${{ env.DESKTOP_VERSION }}.exe.blockmap
+            next/dist/ArtiSys-Clinica-Setup-${{ env.DESKTOP_VERSION }}.exe
+            next/dist/ArtiSys-Clinica-Setup-${{ env.DESKTOP_VERSION }}.exe.blockmap
             next/dist/latest.yml
           if-no-files-found: error
           retention-days: 90
@@ -102,6 +105,6 @@ jobs:
       - name: Publicar para os clientes
         if: github.event_name == 'workflow_dispatch' && inputs.publicar && github.ref == 'refs/heads/main'
         run: |
-          $tag = "plennus-clinic-v$env:DESKTOP_VERSION"
-          $assets = @("dist/Plennus-Clinic-Setup-$env:DESKTOP_VERSION.exe", "dist/Plennus-Clinic-Setup-$env:DESKTOP_VERSION.exe.blockmap", "dist/latest.yml")
-          gh release create $tag $assets --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "Plennus Clinic $env:DESKTOP_VERSION" --notes "Instalador do Windows. Quem já usa recebe o aviso dentro do sistema e escolhe quando instalar."
+          $tag = "clinica-v$env:DESKTOP_VERSION"
+          $assets = @("dist/ArtiSys-Clinica-Setup-$env:DESKTOP_VERSION.exe", "dist/ArtiSys-Clinica-Setup-$env:DESKTOP_VERSION.exe.blockmap", "dist/latest.yml")
+          gh release create $tag $assets --repo "${{ github.repository }}" --target "${{ github.sha }}" --latest --title "ArtiSys Clínica $env:DESKTOP_VERSION" --notes "Instalador do Windows. Quem já usa recebe o aviso dentro do sistema e escolhe quando instalar."

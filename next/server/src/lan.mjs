@@ -23,7 +23,7 @@ export async function certificate(dir, vault) {
     if (ips.every(ip => saved.ips.includes(ip)) && new Date(saved.until) > new Date(Date.now() + 30 * 864e5)) try { return { cert: saved.cert, key: vault.open(saved.key, 'lan-cert'), fingerprint: fingerprint(saved.cert) }; } catch { /* backup de outro computador: gera um novo */ }
   }
   const until = new Date(Date.now() + 800 * 864e5);
-  const c = await generate([{ name: 'commonName', value: 'Plennus Clinic' }], { algorithm: 'sha256', keySize: 2048, notAfterDate: until, extensions: [{ name: 'basicConstraints', cA: false }, { name: 'keyUsage', digitalSignature: true, keyEncipherment: true }, { name: 'extKeyUsage', serverAuth: true }, { name: 'subjectAltName', altNames: ips.map(ip => ({ type: 7, ip })) }] });
+  const c = await generate([{ name: 'commonName', value: 'ArtiSys Clinica' }], { algorithm: 'sha256', keySize: 2048, notAfterDate: until, extensions: [{ name: 'basicConstraints', cA: false }, { name: 'keyUsage', digitalSignature: true, keyEncipherment: true }, { name: 'extKeyUsage', serverAuth: true }, { name: 'subjectAltName', altNames: ips.map(ip => ({ type: 7, ip })) }] });
   fs.writeFileSync(file, JSON.stringify({ ips, until, cert: c.cert, key: vault.seal(c.private, 'lan-cert') }), { mode: 0o600 });
   return { cert: c.cert, key: c.private, fingerprint: fingerprint(c.cert) };
 }

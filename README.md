@@ -1,4 +1,4 @@
-# Plennus Clinic
+# ArtiSys Clínica
 
 > O instalador agora sai da pasta [`next/`](next/README.md). O que está descrito abaixo é o sistema antigo, mantido só para testar a migração dos dados.
 
@@ -209,8 +209,8 @@ Fluxo:
 
 O workflow gera e valida:
 
-- `Plennus-Clinic-Setup-<versão>.exe`
-- `Plennus-Clinic-Setup-<versão>.exe.blockmap`
+- `ArtiSys-Clinica-Setup-<versão>.exe`
+- `ArtiSys-Clinica-Setup-<versão>.exe.blockmap`
 - `latest.yml`
 
 No aplicativo:
@@ -318,4 +318,4 @@ Renderer
 
 ## Publicar uma versão
 
-Entrar na `main` não publica nada. Para publicar o instalador e a atualização automática dos clientes: Actions, **Plennus Desktop Release**, Run workflow na `main`, com **publicar** marcado. Sem marcar, o workflow só gera o instalador para teste.
+Entrar na `main` não publica nada. Para publicar o instalador e a atualização automática dos clientes: Actions, **Instalador ArtiSys Clínica**, Run workflow na `main`, com **publicar** marcado. Sem marcar, o workflow só gera o instalador para teste.
