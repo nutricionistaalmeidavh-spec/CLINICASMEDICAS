@@ -61,11 +61,11 @@
   },
   "main": "desktop/main.cjs",
   "author": "ArtiSys",
-  "productName": "Plennus Clinic",
+  "productName": "ArtiSys Clínica",
   "build": {
     "appId": "com.plennus.clinic",
-    "productName": "Plennus Clinic",
-    "artifactName": "Plennus-Clinic-Setup-${version}.${ext}",
+    "productName": "ArtiSys Clínica",
+    "artifactName": "ArtiSys-Clinica-Setup-${version}.${ext}",
     "electronVersion": "44.13.3",
     "directories": {
       "output": "dist"
@@ -96,7 +96,8 @@
           ]
         }
       ],
-      "icon": "desktop/icon.ico"
+      "icon": "desktop/icon.ico",
+      "executableName": "ArtiSys Clinica"
     },
     "linux": {
       "target": "dir"

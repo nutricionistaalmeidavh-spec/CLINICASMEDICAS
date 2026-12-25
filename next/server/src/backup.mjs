@@ -11,14 +11,14 @@ import { bad, missing } from './errors.mjs';
 import { migrations } from './db.mjs';
 
 const MAGIC = Buffer.from('PLENNUS2'), KDF = { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
-export const NAME = /^plennus-[\w-]+\.plbackup$/;
+export const NAME = /^clinica-[\w-]+\.plbackup$/;
 const keyOf = (password, salt) => crypto.scryptSync(password, salt, 32, KDF);
 const stampName = d => d.toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '-');
 
 export async function createBackup(ctx, password) {
   if (typeof password !== 'string' || password.length < 10) bad('A senha do backup precisa ter pelo menos 10 caracteres');
   fs.mkdirSync(ctx.backupsDir, { recursive: true, mode: 0o700 });
-  const temp = path.join(ctx.backupsDir, `.tmp-${crypto.randomUUID()}`), copy = `${temp}.db`, fileName = `plennus-${stampName(ctx.now())}-${crypto.randomBytes(2).toString('hex')}.plbackup`;
+  const temp = path.join(ctx.backupsDir, `.tmp-${crypto.randomUUID()}`), copy = `${temp}.db`, fileName = `clinica-${stampName(ctx.now())}-${crypto.randomBytes(2).toString('hex')}.plbackup`;
   ctx.db.prepare('VACUUM INTO ?').run(copy);
   const salt = crypto.randomBytes(16), iv = crypto.randomBytes(12), cipher = crypto.createCipheriv('aes-256-gcm', keyOf(password, salt), iv), out = fs.createWriteStream(temp, { mode: 0o600 });
   const push = async b => { const c = cipher.update(b); if (c.length && !out.write(c)) await once(out, 'drain'); };

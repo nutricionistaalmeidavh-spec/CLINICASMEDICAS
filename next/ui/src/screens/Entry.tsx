@@ -11,7 +11,7 @@ const Frame = ({ title, sub, onSubmit, children }: { title: string; sub: ReactNo
 const LEN = 'Pelo menos 10 caracteres';
 export function Login({ session, done }: { session: Session; done: () => Promise<void> }) {
   const [u, setU] = useState(''), [p, setP] = useState(''), [c, setC] = useState(''), b = useBusy();
-  return <Frame title={session.clinicName || 'Plennus Clinic'} sub="Entre com seu usuário." onSubmit={() => b.run(async () => { await api.read('/login', { username: u, password: p, code: c }); await done(); })}>
+  return <Frame title={session.clinicName || 'ArtiSys Clínica'} sub="Entre com seu usuário." onSubmit={() => b.run(async () => { await api.read('/login', { username: u, password: p, code: c }); await done(); })}>
     {session.demo && <Alert color="blue">Demonstração com dados fictícios. Usuários: admin, gestao, recepcao, ana, bruno, clara e edson. Senha: demonstracao</Alert>}
     <TextInput label="Usuário" value={u} onChange={e => setU(e.target.value)} autoComplete="username" autoCapitalize="none" autoFocus required /><PasswordInput label="Senha" value={p} onChange={e => setP(e.target.value)} autoComplete="current-password" required />{session.remote && <TextInput label="Código do aplicativo autenticador" inputMode="numeric" autoComplete="one-time-code" value={c} onChange={e => setC(e.target.value)} required maxLength={7} />}
     <ErrorBox>{b.error}</ErrorBox><Button type="submit" size="md" loading={b.busy}>Entrar</Button></Frame>;

@@ -2,7 +2,7 @@
 import PDFDocument from 'pdfkit';
 export function renderPdf({ clinic, title, body, issuedAt, signer = '', registry = '', signLine = signer, prepare }) {
   return new Promise((resolve, reject) => {
-    const doc = new PDFDocument({ size: 'A4', margins: { top: 56, bottom: 64, left: 62, right: 62 }, bufferPages: true, info: { Title: title, Author: clinic.clinicName || 'Plennus Clinic' } }), out = [];
+    const doc = new PDFDocument({ size: 'A4', margins: { top: 56, bottom: 64, left: 62, right: 62 }, bufferPages: true, info: { Title: title, Author: clinic.clinicName || 'ArtiSys Clínica' } }), out = [];
     doc.on('data', c => out.push(c)).on('end', () => resolve(Buffer.concat(out))).on('error', reject);
     // As fontes padrão do PDF cobrem o português; o que ficar de fora vira "?" em vez de sumir calado.
     const clean = s => String(s).normalize('NFC').replace(/\r/g, '').replace(/\t/g, '    ').replace(/[^\n\x20-\xff\u2013\u2014\u2018\u2019\u201c\u201d\u2022\u2026\u20ac]/g, '?');

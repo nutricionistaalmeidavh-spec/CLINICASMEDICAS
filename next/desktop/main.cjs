@@ -44,11 +44,11 @@ app.whenReady().then(async () => {
     });
   };
   app.on('web-contents-created', (_e, c) => harden(c));
-  const win = new BrowserWindow({ width: 1366, height: 860, minWidth: 380, minHeight: 600, show: false, title: 'Plennus Clinic', icon: path.join(__dirname, 'icon.ico'), webPreferences: web });
+  const win = new BrowserWindow({ width: 1366, height: 860, minWidth: 380, minHeight: 600, show: false, title: 'ArtiSys Clínica', icon: path.join(__dirname, 'icon.ico'), webPreferences: web });
   win.removeMenu();
   win.webContents.session.setPermissionRequestHandler((_w, _p, cb) => cb(false));
   win.once('ready-to-show', () => win.show());
   await win.loadURL(url);
-}).catch(e => { dialog.showErrorBox('O Plennus Clinic não abriu', `${e.message}\n\nNenhum dado foi alterado.`); app.exit(1); });
+}).catch(e => { dialog.showErrorBox('O ArtiSys Clínica não abriu', `${e.message}\n\nNenhum dado foi alterado.`); app.exit(1); });
 app.on('window-all-closed', () => app.quit());
 app.on('before-quit', e => { if (!host || quitting) return; e.preventDefault(); quitting = true; void host.close().finally(() => app.quit()); });
