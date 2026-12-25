@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import { ROLES } from '../../domain/access.mjs';
 import { HttpError, bad, conflict, missing, oneOf, text } from './errors.mjs';
 import { audit, uid } from './db.mjs';
+import { newSecret, verifyTotp } from './totp.mjs';
 
 const IDLE_MS = 8 * 3600_000, MAX_MS = 16 * 3600_000, LOCK_MS = 60_000, TRIES = 5;
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
@@ -14,10 +15,10 @@ function checkPassword(p) {
   if (/^(.)\1+$/.test(p) || /^(0123456789|1234567890|senha12345)$/i.test(p)) bad('Escolha uma senha menos óbvia');
   return p;
 }
-const view = r => ({ id: r.id, username: r.username, displayName: r.display_name, role: r.role, professionalId: r.professional_id, mustChange: r.must_change === 1, enabled: r.enabled === 1 });
+const view = r => ({ id: r.id, username: r.username, displayName: r.display_name, role: r.role, professionalId: r.professional_id, mustChange: r.must_change === 1, enabled: r.enabled === 1, remote: r.remote === 1, totp: Boolean(r.totp_sealed) });
 
-export function createAuth(db, now) {
-  const sessions = new Map(), failures = new Map();
+export function createAuth(db, now, vault) {
+  const sessions = new Map(), failures = new Map(), setup = new Map();
   const decoySalt = crypto.randomBytes(16).toString('hex');
   const get = id => db.prepare('SELECT * FROM operator_account WHERE id=?').get(id);
   const configured = () => db.prepare('SELECT COUNT(*) n FROM operator_account WHERE enabled=1').get().n > 0;
@@ -78,6 +79,16 @@ export function createAuth(db, now) {
     return view(row);
   }
   return {
+    /** Entrar de fora: conta liberada, senha e código do autenticador, que vale uma vez só. */
+    remoteCheck(row, code) {
+      const key = `totp:${row.id}`, t = now().getTime(), f = failures.get(key); if (f?.until > t) throw new HttpError(429, 'LOCKED', 'Muitas tentativas. Espere um minuto e tente de novo.');
+      if (!row.remote || !row.totp_sealed) throw new HttpError(403, 'REMOTE_OFF', 'Esta conta não está liberada para uso fora da clínica');
+      const step = verifyTotp(vault.open(row.totp_sealed, `totp:${row.id}`), code, t, row.totp_last);
+      if (step === null) { const n = (f?.n ?? 0) + 1; failures.set(key, { n: n >= TRIES ? 0 : n, until: n >= TRIES ? t + LOCK_MS : 0 }); throw new HttpError(401, 'TOTP', code ? 'Código incorreto ou já usado' : 'Digite o código do aplicativo autenticador'); }
+      failures.delete(key); db.prepare('UPDATE operator_account SET totp_last=? WHERE id=?').run(step, row.id);
+    },
+    totpStart(ctx) { const secret = newSecret(); setup.set(ctx.user.id, secret); return { secret, uri: `otpauth://totp/${encodeURIComponent(`Plennus:${ctx.user.username}`)}?secret=${secret}&issuer=Plennus` }; },
+    totpConfirm(ctx, { code, password }) { verify(ctx.user.username, password); const secret = setup.get(ctx.user.id) ?? bad('Comece de novo'), step = verifyTotp(secret, code, now().getTime()); if (step === null) bad('Código incorreto. Confira a hora do celular.'); setup.delete(ctx.user.id); db.prepare('UPDATE operator_account SET totp_sealed=?,totp_last=? WHERE id=?').run(vault.seal(secret, `totp:${ctx.user.id}`), step, ctx.user.id); audit(ctx, 'TOTP_ON', 'operator', ctx.user.id); return { ok: true }; },
     configured, insert, verify, start, current, dropSessions,
     logout: token => token && sessions.delete(sha(token)),
     list: () => db.prepare('SELECT * FROM operator_account ORDER BY display_name COLLATE NOCASE').all().map(view),
@@ -95,9 +106,11 @@ export function createAuth(db, now) {
         if (row.role === 'admin' && db.prepare("SELECT COUNT(*) n FROM operator_account WHERE role='admin' AND enabled=1").get().n <= 1) bad('A clínica precisa de pelo menos um administrador ativo');
       }
       if (typeof body.enabled === 'boolean') db.prepare('UPDATE operator_account SET enabled=? WHERE id=?').run(body.enabled ? 1 : 0, id);
+      if (typeof body.remote === 'boolean') { if (body.remote && !row.totp_sealed) bad('Antes, a pessoa precisa ligar a verificação em duas etapas em Minha conta'); db.prepare('UPDATE operator_account SET remote=? WHERE id=?').run(body.remote ? 1 : 0, id); }
+      if (body.resetTotp === true) db.prepare('UPDATE operator_account SET totp_sealed=NULL,totp_last=0,remote=0 WHERE id=?').run(id);
       if (body.password !== undefined) setPassword(id, body.password, id === ctx.user.id ? 0 : 1);
       if (id !== ctx.user.id) dropSessions(id);
-      audit(ctx, 'OPERATOR_UPDATED', 'operator', id, { enabled: body.enabled, passwordReset: body.password !== undefined });
+      audit(ctx, 'OPERATOR_UPDATED', 'operator', id, { enabled: body.enabled, passwordReset: body.password !== undefined, remote: body.remote, totpReset: body.resetTotp });
       return view(get(id));
     },
   };

@@ -130,7 +130,7 @@ const TYPES = { pdf: ['application/pdf', b => b.subarray(0, 5).toString() === '%
   webp: ['image/webp', b => b.subarray(8, 12).toString() === 'WEBP'], gif: ['image/gif', b => b.subarray(0, 3).toString() === 'GIF'], txt: ['text/plain', () => true], csv: ['text/csv', () => true],
   doc: ['application/msword', b => b.readUInt32BE(0) === 0xd0cf11e0], xls: ['application/vnd.ms-excel', b => b.readUInt32BE(0) === 0xd0cf11e0],
   docx: ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', b => b.subarray(0, 2).toString() === 'PK'], xlsx: ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', b => b.subarray(0, 2).toString() === 'PK'] };
-export const CATEGORIES = ['Exame', 'Imagem', 'Laudo', 'Receita', 'Termo assinado', 'Outros'];
+export const CATEGORIES = ['Exame', 'Imagem', 'Laudo', 'Receita', 'Termo assinado', 'Documento assinado', 'Outros'];
 /** O arquivo cifrado vai para o disco antes; se a gravação no banco falhar, sobra um arquivo sem uso, nunca um registro sem arquivo. */
 export function storeFile(ctx, { patientId, professionalId, name, category, buffer, createdAt = ctx.stamp(), legacyKey = null, strict = true }) {
   const ext = path.extname(name).slice(1).toLowerCase(), type = TYPES[ext];

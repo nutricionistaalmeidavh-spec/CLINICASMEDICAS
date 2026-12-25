@@ -97,10 +97,11 @@ export function applyRestore(dataDir, now) {
   return path.basename(old);
 }
 /** Cópia diária do banco neste computador. Protege contra erro, não contra perda do computador. */
-export function dailySnapshot(ctx) {
-  const dir = path.join(ctx.dataDir, 'snapshots'), d = ctx.now(), name = `diario-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.db`;
+export function dailySnapshot(ctx, before = false) {
+  const dir = path.join(ctx.dataDir, 'snapshots'), d = ctx.now(), name = `${before ? 'antes-de-atualizar' : 'diario'}-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.db`;
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-  if (!fs.existsSync(path.join(dir, name))) { const t = path.join(dir, `.tmp-${crypto.randomUUID()}`); ctx.db.prepare('VACUUM INTO ?').run(t); fs.chmodSync(t, 0o600); fs.renameSync(t, path.join(dir, name)); }
+  if (before || !fs.existsSync(path.join(dir, name))) { const t = path.join(dir, `.tmp-${crypto.randomUUID()}`); ctx.db.prepare('VACUUM INTO ?').run(t); fs.chmodSync(t, 0o600); fs.renameSync(t, path.join(dir, name)); }
+  for (const f of fs.readdirSync(dir).filter(f => /^antes-/.test(f)).sort().slice(0, -3)) fs.rmSync(path.join(dir, f));
   for (const f of fs.readdirSync(dir).filter(f => /^diario-/.test(f)).sort().slice(0, -14)) fs.rmSync(path.join(dir, f));
   ctx.db.prepare("DELETE FROM command_log WHERE created_at < datetime('now','localtime','-3 days')").run();
 }

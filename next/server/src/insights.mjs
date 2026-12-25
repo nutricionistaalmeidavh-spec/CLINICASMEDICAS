@@ -6,6 +6,8 @@ import { audit, uid } from './db.mjs';
 import { listStock } from './finance.mjs';
 import { row as patientRow } from './patients.mjs';
 import { readSettings } from './team.mjs';
+import { autoStatus } from './autobackup.mjs';
+import { declined } from './whatsapp.mjs';
 
 const NAME = "COALESCE(NULLIF(p.social_name,''),p.name)", brl = c => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const first = name => name.trim().split(/\s+/)[0];
@@ -21,7 +23,7 @@ export function messageFor(ctx, kind, r) {
 export function contacts(ctx) {
   const { db } = ctx, now = localDate(ctx.now()), ago = n => addDays(now, -n), out = [], add = (kind, rows) => { for (const r of rows) if (!db.prepare('SELECT 1 FROM followup WHERE patient_id=? AND kind=? AND done_at>=?').get(r.id, kind, `${kind === 'birthday' ? ago(300) : ago(30)} 00:00:00`)) out.push({ kind, patientId: r.id, patientName: r.name, phone: r.phone, wa: waNumber(r.phone), detail: r.detail, message: messageFor(ctx, kind, r) }); };
   const cols = `p.id,${NAME} AS name,COALESCE(NULLIF(p.mobile,''),p.phone) AS phone`, future = "EXISTS (SELECT 1 FROM appointment f WHERE f.patient_id=p.id AND f.date>=? AND f.status IN ('scheduled','confirmed','arrived','called','in_service'))";
-  add('payment', db.prepare(`SELECT ${cols},SUM(c.amount_cents-(SELECT COALESCE(SUM(amount_cents),0) FROM payment y WHERE y.charge_id=c.id AND y.reversed_at IS NULL)) AS cents,MIN(c.due_date) AS due FROM charge c JOIN patient p ON p.id=c.patient_id WHERE c.cancelled_at IS NULL AND c.due_date<? AND c.amount_cents>(SELECT COALESCE(SUM(amount_cents),0) FROM payment y WHERE y.charge_id=c.id AND y.reversed_at IS NULL) GROUP BY p.id HAVING cents>0 ORDER BY due LIMIT 100`).all(ago(3)).map(r => ({ ...r, detail: `${brl(r.cents)} desde ${r.due.split('-').reverse().join('/')}` })));
+  add('payment', db.prepare(`SELECT ${cols},SUM(c.amount_cents-(SELECT COALESCE(SUM(amount_cents),0) FROM payment y WHERE y.charge_id=c.id AND y.reversed_at IS NULL)) AS cents,MIN(c.due_date) AS due FROM charge c JOIN patient p ON p.id=c.patient_id WHERE c.cancelled_at IS NULL AND c.due_date<? AND c.amount_cents>(SELECT COALESCE(SUM(amount_cents),0) FROM payment y WHERE y.charge_id=c.id AND y.reversed_at IS NULL) AND NOT EXISTS (SELECT 1 FROM tiss_guide tg WHERE tg.charge_id=c.id) GROUP BY p.id HAVING cents>0 ORDER BY due LIMIT 100`).all(ago(3)).map(r => ({ ...r, detail: `${brl(r.cents)} desde ${r.due.split('-').reverse().join('/')}` })));
   add('quote', db.prepare(`SELECT ${cols},MIN(q.sent_at) AS sent FROM quote q JOIN patient p ON p.id=q.patient_id WHERE q.cancelled_at IS NULL AND q.sent_at<? AND EXISTS (SELECT 1 FROM quote_item i WHERE i.quote_id=q.id AND i.decision='pending') GROUP BY p.id ORDER BY sent LIMIT 100`).all(`${ago(3)} 23:59:59`).map(r => ({ ...r, detail: `Orçamento sem resposta desde ${r.sent.slice(0, 10).split('-').reverse().join('/')}` })));
   add('package', db.prepare(`SELECT ${cols},k.total-(SELECT COUNT(*) FROM package_use u WHERE u.package_id=k.id) AS n FROM package k JOIN patient p ON p.id=k.patient_id WHERE k.cancelled_at IS NULL AND k.created_at>? GROUP BY p.id HAVING n<=1 LIMIT 100`).all(ago(365)).map(r => ({ ...r, detail: r.n ? 'Última sessão do pacote' : 'Pacote terminou' })));
   add('inactive', db.prepare(`SELECT ${cols},MAX(a.date) AS d FROM patient p JOIN appointment a ON a.patient_id=p.id AND a.status='done' WHERE p.active=1 AND NOT ${future} GROUP BY p.id HAVING d<? ORDER BY d DESC LIMIT 100`).all(now, ago(180)).map(r => ({ ...r, detail: `Último atendimento em ${r.d.split('-').reverse().join('/')}` })));
@@ -43,10 +45,13 @@ export const contactHistory = (ctx, patientId) => ctx.db.prepare('SELECT f.id,f.
 /** Só conta o que a pessoa pode abrir. */
 export function alerts(ctx, can) {
   const { db } = ctx, now = localDate(ctx.now()), n = (sql, ...a) => db.prepare(sql).get(...a).n, out = [], add = (count, label, to, tone = 'warn') => { if (count) out.push({ count, label, to, tone }); };
-  if (can('receivables:read')) add(n(`SELECT COUNT(*) n FROM charge c WHERE c.cancelled_at IS NULL AND c.due_date<? AND c.amount_cents>(SELECT COALESCE(SUM(amount_cents),0) FROM payment p WHERE p.charge_id=c.id AND p.reversed_at IS NULL)`, now), 'cobranças atrasadas', 'financeiro/receber');
+  if (can('receivables:read')) add(n(`SELECT COUNT(*) n FROM charge c WHERE c.cancelled_at IS NULL AND c.due_date<? AND c.amount_cents>(SELECT COALESCE(SUM(amount_cents),0) FROM payment p WHERE p.charge_id=c.id AND p.reversed_at IS NULL) AND NOT EXISTS (SELECT 1 FROM tiss_guide tg WHERE tg.charge_id=c.id)`, now), 'cobranças atrasadas', 'financeiro/receber');
   if (can('expenses:use')) add(n('SELECT COUNT(*) n FROM expense WHERE cancelled_at IS NULL AND paid_on IS NULL AND due_date<=?', addDays(now, 3)), 'contas para pagar até 3 dias', 'financeiro/despesas');
   if (can('stock:write')) add(listStock(ctx).filter(s => s.alerts.length).length, 'itens de estoque para conferir', 'estoque');
   if (can('crm:use')) { const c = contacts(ctx); add(c.planned.filter(x => x.dueOn <= now).length + c.suggested.length, 'pacientes para contatar', 'contatos', 'info'); }
+  if (can('agenda:write') && ctx.user.role !== 'professional') { add(n("SELECT COUNT(*) n FROM booking_request WHERE status='pending'"), 'pedidos de horário pela internet', 'recepcao'); add(declined(ctx).length, 'pacientes avisaram que não vêm', 'recepcao'); }
+  if (can('insurance:use')) add(n('SELECT COUNT(*) n FROM tiss_guide WHERE batch_id IS NULL AND cancelled_at IS NULL'), 'guias de convênio para enviar', 'convenios', 'info');
+  if (can('backup:manage')) { const a = autoStatus(ctx); add(a.on && (a.error || (a.lastAt ?? '') < `${addDays(now, -2)} 00:00:00`) ? 1 : 0, 'backup automático com problema', 'ajustes/backup'); if (!a.on) add(1, 'backup automático desligado', 'ajustes/backup'); }
   if (ctx.user.professionalId) add(n('SELECT COUNT(*) n FROM exam WHERE professional_id=? AND reviewed_at IS NULL', ctx.user.professionalId), 'exames para revisar', 'dia');
   return out;
 }

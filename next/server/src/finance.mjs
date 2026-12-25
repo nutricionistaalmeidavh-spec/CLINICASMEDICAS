@@ -158,7 +158,7 @@ export function reverse(ctx, id, body) {
 const sessionView = (ctx, s) => s && { id: s.id, openedAt: s.opened_at, openingCents: s.opening_cents, closedAt: s.closed_at, countedCents: s.counted_cents, expectedCents: s.closed_at ? s.expected_cents : drawer(ctx, s.id), notes: s.notes, moves: ctx.db.prepare('SELECT id,kind,amount_cents AS amountCents,reason,created_at AS createdAt FROM cash_move WHERE session_id=? ORDER BY created_at').all(s.id) };
 export function cashDay(ctx) {
   const now = today(ctx), { db } = ctx;
-  const due = db.prepare(`${CHARGE} WHERE c.cancelled_at IS NULL AND c.due_date<=? AND c.amount_cents>${PAID} AND (a.id IS NULL OR a.date<=?) ORDER BY c.due_date DESC,a.start_min LIMIT 200`).all(now, now).map(c => chargeView(c, now));
+  const due = db.prepare(`${CHARGE} WHERE c.cancelled_at IS NULL AND c.due_date<=? AND c.amount_cents>${PAID} AND (a.id IS NULL OR a.date<=?) AND NOT EXISTS (SELECT 1 FROM tiss_guide tg WHERE tg.charge_id=c.id) ORDER BY c.due_date DESC,a.start_min LIMIT 200`).all(now, now).map(c => chargeView(c, now));
   // Quem está na clínica hoje e ainda não tem cobrança aparece também, para receber antes de atender.
   const early = db.prepare(`SELECT a.id,a.start_min,a.price_cents,a.status,p.id AS pid,COALESCE(NULLIF(p.social_name,''),p.name) AS name,pr.name AS pro,pt.name AS proc FROM appointment a JOIN patient p ON p.id=a.patient_id JOIN professional pr ON pr.id=a.professional_id LEFT JOIN procedure_type pt ON pt.id=a.procedure_id
     WHERE a.date=? AND a.kind='visit' AND a.price_cents>0 AND a.status IN ('scheduled','confirmed','arrived','called','in_service') AND NOT EXISTS (SELECT 1 FROM charge c WHERE c.appointment_id=a.id AND c.cancelled_at IS NULL) ORDER BY a.start_min`).all(now)

@@ -1,6 +1,6 @@
 /** PDF simples e legível, com cabeçalho da clínica, assinatura e número de página. */
 import PDFDocument from 'pdfkit';
-export function renderPdf({ clinic, title, body, issuedAt, signer = '', registry = '', signLine = signer }) {
+export function renderPdf({ clinic, title, body, issuedAt, signer = '', registry = '', signLine = signer, prepare }) {
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ size: 'A4', margins: { top: 56, bottom: 64, left: 62, right: 62 }, bufferPages: true, info: { Title: title, Author: clinic.clinicName || 'Plennus Clinic' } }), out = [];
     doc.on('data', c => out.push(c)).on('end', () => resolve(Buffer.concat(out))).on('error', reject);
@@ -22,6 +22,7 @@ export function renderPdf({ clinic, title, body, issuedAt, signer = '', registry
       doc.switchToPage(i); doc.page.margins.bottom = 0;
       doc.fontSize(8).fillColor('#777').text(`Emitido em ${when}   ·   Página ${i + 1} de ${count}`, 62, 805, { align: 'center', width: 471, lineBreak: false });
     }
+    prepare?.(doc);
     doc.end();
   });
 }

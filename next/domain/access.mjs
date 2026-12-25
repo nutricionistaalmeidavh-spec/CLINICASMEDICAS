@@ -16,6 +16,7 @@ export const POLICY = {
   'expenses:use': ['admin', 'manager'], 'payouts:use': ['admin', 'manager'], 'payouts:own': ['professional'], 'result:read': ['admin', 'manager'], 'rs:use': ['admin', 'manager'],
   'invoices:use': ['admin', 'manager'], 'fiscal:setup': ['admin'],
   'crm:use': ['admin', 'manager', 'reception'], 'reports:read': ['admin', 'manager'],
+  'license:manage': ['admin'], 'insurance:use': ['admin', 'manager', 'reception'],
   'stock:read': ALL, 'stock:write': ['admin', 'manager', 'reception'],
 };
 /** O que o administrador pode liberar para a recepção. Registro clínico não está aqui, e não pode estar. */

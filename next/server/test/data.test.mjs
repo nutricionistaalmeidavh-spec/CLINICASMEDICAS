@@ -43,7 +43,7 @@ test('Wi-Fi: HTTPS, pareamento de uso único e aparelho revogado', async t => {
   await admin.put('/api/settings', { ...st, lanEnabled: true });
   const lan = (await admin.get('/api/lan')).body; assert.equal(lan.running, true);
   const phone = client(`https://127.0.0.1:${lan.port}`);
-  assert.deepEqual((await phone.get('/api/session')).body, { paired: false });
+  assert.deepEqual((await phone.get('/api/session')).body, { paired: false, remote: false });
   assert.equal((await phone.call('POST', '/api/login', { username: 'recepcao', password: 'demonstracao' })).body.code, 'NOT_PAIRED');
   const ctx = { ...s.app.ctx, user: s.data.users.admin }, { code } = s.app.pairing.start(ctx);
   assert.equal((await phone.post('/api/pair', { code: 'ERRADO22', name: 'Celular' })).status, 403);
