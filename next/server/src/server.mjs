@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import QRCode from 'qrcode';
 import { ROLES, can, permissionsFor } from '../../domain/access.mjs';
 import { PROFESSIONS } from '../../domain/people.mjs';
+import { EXPENSE_CATEGORIES, METHODS } from '../../domain/money.mjs';
 import { TEMPLATES } from '../../domain/record-templates.mjs';
 import { STATUS } from '../../domain/schedule.mjs';
 import { isDate, localDate } from '../../domain/time.mjs';
@@ -20,6 +21,8 @@ import { atomic, audit, command, openDatabase, schemaVersion } from './db.mjs';
 import { HttpError, bad, forbidden, missing } from './errors.mjs';
 import { certificate, createPairing, isLocalAddress, lanAddresses } from './lan.mjs';
 import { findLegacy, importLegacy, importReport } from './legacy.mjs';
+import * as finance from './finance.mjs';
+import * as invoices from './invoices.mjs';
 import * as patients from './patients.mjs';
 import { renderPdf } from './pdf.mjs';
 import * as records from './records.mjs';
@@ -33,7 +36,7 @@ const SECURITY = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-r
 const CSP = "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 const ID = '([0-9a-f-]{36})';
 
-export async function createApp({ dataDir, now = () => new Date(), protector, legacy = null, demo = false, addresses = lanAddresses } = {}) {
+export async function createApp({ dataDir, now = () => new Date(), protector, legacy = null, demo = false, fetchImpl = fetch, addresses = lanAddresses } = {}) {
   fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
   const restored = applyRestore(dataDir, now()), dbFile = path.join(dataDir, 'clinic.db');
   const vault = loadVault(dataDir, { protector, databaseExists: fs.existsSync(dbFile) }), db = openDatabase(dbFile);
@@ -60,6 +63,7 @@ export async function createApp({ dataDir, now = () => new Date(), protector, le
     } else if (!want && lan) { const s = lan; lan = null; s.closeAllConnections(); await new Promise(r => s.close(r)); }
   }
 
+  const grants = () => team.readSettings(db).receptionFinance;
   /* ---------- Rotas ---------- */
   const routes = [];
   const add = (method, pattern, perm, fn, opts = {}) => routes.push({ method, re: new RegExp(`^/api${pattern.replaceAll(':id', ID)}$`), perm, fn, ...opts });
@@ -68,7 +72,7 @@ export async function createApp({ dataDir, now = () => new Date(), protector, le
   const write = (method, p, perm, fn, status = 200, after) => add(method, p, perm, async (c, m) => { const r = command(c, `${method} ${c.route}`, c.body, () => fn(c, m), status); if (after) await after(c, r.body); return r; }, { write: true });
   const all = c => c.url.searchParams.get('all') === '1';
 
-  get('/bootstrap', 'settings:read', c => ({ settings: team.readSettings(db), professionals: team.listProfessionals(c, true), rooms: team.listSimple(c, 'room', true), procedures: team.listSimple(c, 'procedure_type', true), templates: TEMPLATES, professions: PROFESSIONS, statuses: STATUS, categories: records.CATEGORIES, today: localDate(now()) }));
+  get('/bootstrap', 'settings:read', c => ({ settings: team.readSettings(db), professionals: team.listProfessionals(c, true), rooms: team.listSimple(c, 'room', true), procedures: team.listSimple(c, 'procedure_type', true), templates: TEMPLATES, professions: PROFESSIONS, statuses: STATUS, categories: records.CATEGORIES, methods: METHODS, expenseCategories: EXPENSE_CATEGORIES, today: localDate(now()) }));
   write('PUT', '/settings', 'settings:write', c => team.updateSettings(c, c.body), 200, () => syncLan());
   write('POST', '/professionals', 'team:write', c => team.saveProfessional(c, null, c.body), 201);
   write('PUT', '/professionals/:id', 'team:write', (c, m) => team.saveProfessional(c, m[1], c.body));
@@ -134,6 +138,60 @@ export async function createApp({ dataDir, now = () => new Date(), protector, le
   get('/attachments/:id/file', 'patients:read', (c, m) => { const f = records.readFile(c, m[1]); return { raw: f.buffer, type: f.mime, name: f.name, download: !/^(image\/|application\/pdf)/.test(f.mime) }; });
   write('POST', '/attachments/:id/hide', 'records:write', (c, m) => records.hideFile(c, m[1], c.body));
 
+  /* ---------- Dinheiro ---------- */
+  const q = (c, k) => c.url.searchParams.get(k) || null, dates = c => { for (const k of ['from', 'to']) if (q(c, k) && !isDate(q(c, k))) bad('Data inválida'); return { from: q(c, 'from'), to: q(c, 'to') }; };
+  get('/cash', 'cash:use', c => finance.cashDay(c));
+  write('POST', '/cash/open', 'cash:use', c => finance.openCash(c, c.body), 201);
+  write('POST', '/cash/move', 'cash:use', c => finance.moveCash(c, c.body), 201);
+  write('POST', '/cash/close', 'cash:use', c => finance.closeCash(c, c.body));
+  get('/cash/history', 'cash:history', c => finance.cashHistory(c));
+  add('POST', '/charges/search', 'receivables:read', c => finance.listCharges(c, { filter: String(c.body.filter ?? 'open'), patientId: c.body.patientId || null, q: String(c.body.q ?? '').slice(0, 80) }));
+  write('POST', '/charges', 'cash:use', c => finance.addCharge(c, c.body), 201);
+  get('/charges/:id', 'receivables:read', (c, m) => finance.getCharge(c, m[1]));
+  write('POST', '/charges/:id/cancel', 'charges:manage', (c, m) => finance.cancelCharge(c, m[1], c.body));
+  write('POST', '/charges/:id/payments', 'cash:use', (c, m) => finance.pay(c, m[1], c.body), 201);
+  get('/charges/:id/pix', 'cash:use', async (c, m) => { const p = finance.pixFor(c, m[1], Number(q(c, 'cents')) || null); return { ...p, qr: await QRCode.toDataURL(p.code, { margin: 1, width: 280 }) }; });
+  write('POST', '/appointments/:id/charge', 'cash:use', (c, m) => finance.chargeForAppointment(c, m[1]), 201);
+  write('POST', '/payments/:id/reverse', 'cash:use', (c, m) => finance.reverse(c, m[1], c.body));
+  get('/payments/:id/receipt', 'cash:use', (c, m) => pdf(c, finance.receiptContent(c, m[1]), 'recibo.pdf'));
+  get('/patients/:id/packages', 'quotes:read', (c, m) => finance.listPackages(c, m[1]));
+  write('POST', '/packages', 'packages:write', c => finance.addPackage(c, c.body), 201);
+  write('POST', '/packages/:id/cancel', 'packages:write', (c, m) => finance.cancelPackage(c, m[1], c.body));
+  get('/quotes', 'quotes:read', c => finance.listQuotes(c, { patientId: q(c, 'patientId') }));
+  get('/quotes/:id', 'quotes:read', (c, m) => finance.getQuote(c, m[1]));
+  get('/quotes/:id/pdf', 'quotes:read', (c, m) => pdf(c, finance.quoteContent(c, m[1]), 'orcamento.pdf'));
+  write('POST', '/quotes', 'quotes:write', c => finance.saveQuote(c, null, c.body), 201);
+  write('PUT', '/quotes/:id', 'quotes:write', (c, m) => finance.saveQuote(c, m[1], c.body));
+  write('POST', '/quotes/:id/decide', 'quotes:write', (c, m) => finance.decideQuote(c, m[1], c.body));
+  write('POST', '/quotes/:id/touch', 'quotes:write', (c, m) => finance.touchQuote(c, m[1], c.body));
+  write('POST', '/quote-items/:id/done', 'records:write', (c, m) => finance.doneItem(c, m[1], c.body));
+  get('/expenses', 'expenses:use', c => { if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(q(c, 'month') ?? '')) bad('Mês inválido'); return finance.listExpenses(c, q(c, 'month')); });
+  write('POST', '/expenses', 'expenses:use', c => finance.addExpense(c, c.body), 201);
+  write('POST', '/expenses/:id/pay', 'expenses:use', (c, m) => finance.payExpense(c, m[1], c.body));
+  write('POST', '/expenses/:id/cancel', 'expenses:use', (c, m) => finance.cancelExpense(c, m[1], c.body));
+  get('/payouts', 'payouts:use', c => finance.listPayouts(c)); get('/payouts/mine', 'payouts:own', c => finance.listPayouts(c));
+  get('/payouts/preview', 'payouts:use', c => finance.payoutPreview(c, q(c, 'professionalId') ?? '', q(c, 'to') ?? ''));
+  write('POST', '/payouts', 'payouts:use', c => finance.closePayout(c, c.body), 201);
+  write('POST', '/payouts/:id/cancel', 'payouts:use', (c, m) => finance.cancelPayout(c, m[1], c.body));
+  get('/payouts/:id/pdf', 'payouts:use', (c, m) => pdf(c, finance.payoutContent(c, m[1]), 'repasse.pdf')); get('/payouts/mine/:id/pdf', 'payouts:own', (c, m) => pdf(c, finance.payoutContent(c, m[1]), 'repasse.pdf'));
+  get('/result', 'result:read', c => finance.result(c, q(c, 'month')));
+  get('/receita-saude', 'rs:use', c => ({ professionals: finance.rsProfessionals(c), ...(q(c, 'professionalId') ? finance.rsPreview(c, { professionalId: q(c, 'professionalId'), ...dates(c) }) : {}) }));
+  write('POST', '/receita-saude/export', 'rs:use', c => finance.rsExport(c, c.body), 201);
+  write('POST', '/receita-saude/:id/undo', 'rs:use', (c, m) => finance.rsUndo(c, m[1]));
+  get('/fiscal', 'fiscal:setup', c => invoices.fiscalConfig(c));
+  write('PUT', '/fiscal', 'fiscal:setup', c => invoices.saveFiscal(c, c.body));
+  get('/invoices', 'invoices:use', c => invoices.list(c));
+  add('POST', '/charges/:id/invoice', 'invoices:use', async (c, m) => ({ status: 201, body: await invoices.issue(c, m[1], fetchImpl) }));
+  add('POST', '/invoices/:id/refresh', 'invoices:use', (c, m) => invoices.refresh(c, m[1], fetchImpl).then(body => ({ status: 200, body })));
+  add('POST', '/invoices/:id/cancel', 'invoices:use', (c, m) => invoices.cancel(c, m[1], c.body, fetchImpl).then(body => ({ status: 200, body })));
+  get('/stock', 'stock:read', c => finance.listStock(c, all(c)));
+  write('POST', '/stock', 'stock:write', c => finance.saveStock(c, null, c.body), 201);
+  write('PUT', '/stock/:id', 'stock:write', (c, m) => finance.saveStock(c, m[1], c.body));
+  write('POST', '/stock/:id/move', 'stock:write', (c, m) => finance.moveStock(c, m[1], c.body), 201);
+  get('/stock/:id/history', 'stock:read', (c, m) => finance.stockHistory(c, m[1]));
+  get('/procedures/:id/materials', 'stock:read', (c, m) => finance.materials(c, m[1]));
+  write('PUT', '/procedures/:id/materials', 'team:write', (c, m) => finance.saveMaterials(c, m[1], c.body));
+
   get('/audit', 'audit:read', c => {
     const before = num(c, 'before', 9e15, 9e15), rows = db.prepare('SELECT a.*,COALESCE(o.display_name,a.actor_id) AS actor FROM audit_log a LEFT JOIN operator_account o ON o.id=a.actor_id WHERE a.id<? ORDER BY a.id DESC LIMIT 60').all(before);
     return { items: rows.map(r => ({ id: r.id, at: r.at, actor: r.actor === 'system' ? 'Sistema' : r.actor, action: r.action, entity: r.entity, detail: JSON.parse(r.detail_json) })), next: rows.length === 60 ? rows.at(-1).id : null };
@@ -191,7 +249,7 @@ export async function createApp({ dataDir, now = () => new Date(), protector, le
       if (m === 'POST' && route === '/api/pair') { const token = pairing.finish(ctx, await readBody(req, 5000)); return send(res, 201, { ok: true }, { 'set-cookie': cookie('pc_device', token, true, 365 * 86400) }); }
       if (!ctx.device) return m === 'GET' && route === '/api/session' ? send(res, 200, { paired: false }) : send(res, 403, { code: 'NOT_PAIRED', message: 'Este aparelho ainda não foi autorizado' });
     }
-    const user = auth.current(jar.pc_session, channel), me = u => ({ ...u, permissions: permissionsFor(u.role) });
+    const user = auth.current(jar.pc_session, channel), me = u => ({ ...u, permissions: permissionsFor(u.role, grants()) });
     if (m === 'GET' && route === '/api/session') return send(res, 200, { paired: true, lan: viaLan, version: pkg.version, schema: schemaVersion(db), needsSetup: !auth.configured(), legacyFound: !auth.configured() && !viaLan && Boolean(legacy && findLegacy(legacy.dir)), clinicName: team.readSettings(db).clinicName, roles: ROLES, professions: PROFESSIONS, demo, user: user && me(user) });
     if (m === 'POST' && route === '/api/setup') {
       if (viaLan) forbidden('O primeiro acesso é feito no computador principal');
@@ -226,7 +284,7 @@ export async function createApp({ dataDir, now = () => new Date(), protector, le
     for (const r of routes) {
       if (r.method !== m) continue;
       const hit = route.match(r.re); if (!hit) continue;
-      if (!can(user.role, r.perm)) forbidden();
+      if (!can(user.role, r.perm, grants())) forbidden();
       if (r.local && viaLan) forbidden('Isso só pode ser feito no computador principal');
       if (m !== 'GET' && !r.stream) ctx.body = await readBody(req, r.binary ?? r.max ?? 512_000, Boolean(r.binary));
       if (r.stream && !(req.headers['content-type'] ?? '').startsWith('application/octet-stream')) throw new HttpError(415, 'TYPE', 'Envio inválido');
@@ -244,7 +302,7 @@ export async function createApp({ dataDir, now = () => new Date(), protector, le
   const listener = channel => (req, res) => handle(req, res, channel).catch(e => {
     if (res.headersSent) return res.destroy();
     if (e instanceof HttpError) return send(res, e.status, { code: e.code, message: e.message, details: e.details });
-    if (/Registro finalizado|Adendo não|Documento emitido|Atendimento realizado/.test(e.message)) return send(res, 409, { code: 'LOCKED', message: e.message });
+    if (/Registro finalizado|Adendo não|Documento emitido|Atendimento realizado|Pagamento registrado|Caixa fechado|Movimento de estoque/.test(e.message)) return send(res, 409, { code: 'LOCKED', message: e.message });
     console.error(e); send(res, 500, { code: 'INTERNAL', message: 'Algo deu errado. Nada foi gravado. Tente de novo.' });
   });
 

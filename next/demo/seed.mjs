@@ -4,6 +4,7 @@ import { addDays, localDate, weekday } from '../domain/time.mjs';
 import * as agenda from '../server/src/agenda.mjs';
 import * as patients from '../server/src/patients.mjs';
 import * as records from '../server/src/records.mjs';
+import * as finance from '../server/src/finance.mjs';
 import * as team from '../server/src/team.mjs';
 export const PASSWORD = 'demonstracao';
 /** CPF com dígitos verificadores certos, a partir de nove dígitos inventados. */
@@ -32,6 +33,8 @@ export async function seed(app) {
     ctx.db.prepare("UPDATE appointment SET status='done',charge=1 WHERE id=?").run(old.id);
     const rec = records.open(doctor, { appointmentId: old.id });
     records.finalize(doctor, rec.id, { revision: 0, data: { subjective: 'Texto fictício: dor de cabeça há três dias.', bloodPressure: '120/80', weight: 68, height: 1.65, assessment: 'Texto fictício: cefaleia tensional.', plan: 'Texto fictício: hidratação, repouso e retorno se persistir.' } });
+    const debt = ctx.db.prepare('SELECT id,revision FROM charge WHERE appointment_id=?').get(old.id);
+    finance.pay(desk, debt.id, { method: 'pix', amountCents: 25000, paidOn: past, revision: debt.revision });
     patients.save(doctor, people[0].id, { name: people[0].name, revision: people[0].revision, clinical: { allergies: 'Dipirona (fictício)', conditions: '', medications: '', bloodType: 'O+' } });
     [[0, ana, r1, consulta, '08:30'], [1, ana, r1, consulta, '09:30'], [2, ana, r1, consulta, '10:30'], [3, ana, r1, consulta, '14:00'], [8, clara, null, null, '09:00'], [9, clara, null, null, '15:00']].forEach(([i, p, room, proc, start]) => agenda.create(desk, { patientId: people[i].id, professionalId: p.id, roomId: room?.id, procedureId: proc?.id, date: today, start, durationMin: proc ? 30 : 40 }));
     agenda.create(desk, { patientId: people[4].id, professionalId: bruno.id, roomId: r2.id, procedureId: sessao.id, date: today, start: '10:00', durationMin: 50, repeat: { freq: 'week', interval: 1, count: 8 } });

@@ -1,10 +1,12 @@
 /** Configurações da clínica, profissionais, salas, procedimentos e bloqueios de agenda. */
-import { PROFESSIONS, profession } from '../../domain/people.mjs';
+import { PROFESSIONS, digits, profession, validCpf } from '../../domain/people.mjs';
 import { isDate, toMinutes, toTime } from '../../domain/time.mjs';
-import { bad, forbidden, int, missing, oneOf, text } from './errors.mjs';
+import { GRANTS } from '../../domain/access.mjs';
+import { pixKey } from '../../domain/money.mjs';
+import { bad, forbidden, int, missing, oneOf, rule, text } from './errors.mjs';
 import { audit, checkRevision, uid } from './db.mjs';
 
-const DEFAULTS = { clinicName: '', cnpj: '', address: '', city: '', phone: '', openTime: '07:00', closeTime: '20:00', slotMinutes: 30, returnDays: 30, cancelNoticeHours: 24, shareRecords: false, lanEnabled: false };
+const DEFAULTS = { clinicName: '', cnpj: '', address: '', city: '', phone: '', openTime: '07:00', closeTime: '20:00', slotMinutes: 30, returnDays: 30, cancelNoticeHours: 24, shareRecords: false, lanEnabled: false, pixKey: '', pixName: '', receptionFinance: {} };
 export function readSettings(db) { const r = db.prepare('SELECT * FROM settings WHERE id=1').get(); return { ...DEFAULTS, ...JSON.parse(r.data_json), revision: r.revision }; }
 export function updateSettings(ctx, body) {
   const now = readSettings(ctx.db); checkRevision(now, body.revision);
@@ -16,20 +18,23 @@ export function updateSettings(ctx, body) {
   next.slotMinutes = oneOf(body.slotMinutes ?? now.slotMinutes, [10, 15, 20, 30, 60], 'Intervalo da agenda');
   next.returnDays = int(body.returnDays ?? now.returnDays, 'Prazo de retorno', { max: 365 });
   next.cancelNoticeHours = int(body.cancelNoticeHours ?? now.cancelNoticeHours, 'Prazo para desmarcar', { max: 168 });
+  next.pixKey = body.pixKey === undefined ? now.pixKey : body.pixKey ? rule(() => pixKey(body.pixKey)) : '';
+  next.pixName = body.pixName === undefined ? now.pixName : text(body.pixName, 'Nome no Pix', { max: 25 });
+  next.receptionFinance = body.receptionFinance === undefined ? now.receptionFinance : Object.fromEntries(Object.keys(GRANTS).map(k => [k, body.receptionFinance?.[k] === true]));
   for (const k of ['shareRecords', 'lanEnabled']) { next[k] = body[k] ?? now[k]; if (typeof next[k] !== 'boolean') bad('Opção inválida'); }
   ctx.db.prepare('UPDATE settings SET data_json=?, revision=revision+1 WHERE id=1').run(JSON.stringify(next));
-  audit(ctx, 'SETTINGS_UPDATED', 'settings', '1', { changed: Object.keys(next).filter(k => next[k] !== now[k]) });
+  audit(ctx, 'SETTINGS_UPDATED', 'settings', '1', { changed: Object.keys(next).filter(k => JSON.stringify(next[k]) !== JSON.stringify(now[k])), ...(JSON.stringify(next.receptionFinance) !== JSON.stringify(now.receptionFinance) ? { receptionFinance: next.receptionFinance } : {}) });
   return readSettings(ctx.db);
 }
 
 const COLORS = ['teal', 'blue', 'grape', 'orange', 'green', 'pink', 'cyan', 'indigo', 'lime', 'violet'];
 const showHours = h => Object.fromEntries(Object.entries(JSON.parse(h)).map(([d, list]) => [d, list.map(p => ({ start: toTime(p.start), end: p.end === 1440 ? '24:00' : toTime(p.end) }))]));
 export const professionalView = r => ({ id: r.id, name: r.name, profession: r.profession, professionLabel: profession(r.profession).label, specialty: r.specialty, council: r.council, registry: r.registry, phone: r.phone, color: r.color,
-  defaultMinutes: r.default_minutes, defaultPriceCents: r.default_price_cents, noShowCharges: r.no_show_charges === 1, payoutBp: r.payout_bp, hours: showHours(r.hours_json), active: r.active === 1, revision: r.revision });
+  defaultMinutes: r.default_minutes, defaultPriceCents: r.default_price_cents, noShowCharges: r.no_show_charges === 1, payoutBp: r.payout_bp, cpf: r.cpf, receitaSaude: r.receita_saude === 1, receitaRegistry: r.receita_registry, hours: showHours(r.hours_json), active: r.active === 1, revision: r.revision });
 export function listProfessionals(ctx, all = false) {
   const rows = ctx.db.prepare(`SELECT * FROM professional ${all ? '' : 'WHERE active=1'} ORDER BY name COLLATE NOCASE`).all().map(professionalView);
   // Repasse é assunto de quem administra e do próprio profissional.
-  return rows.map(p => ['admin', 'manager'].includes(ctx.user.role) || p.id === ctx.user.professionalId ? p : { ...p, payoutBp: undefined });
+  return rows.map(p => ['admin', 'manager'].includes(ctx.user.role) || p.id === ctx.user.professionalId ? p : { ...p, payoutBp: undefined, cpf: undefined });
 }
 function parseHours(hours) {
   const out = {};
@@ -48,7 +53,9 @@ export function saveProfessional(ctx, id, body) {
   const v = { name: text(body.name, 'Nome', { max: 120, required: true }), profession: body.profession, specialty: text(body.specialty, 'Especialidade'), council: text(body.council, 'Conselho', { max: 20 }),
     registry: text(body.registry, 'Número do registro', { max: 30 }), phone: text(body.phone, 'Telefone', { max: 30 }), color: oneOf(body.color ?? 'teal', COLORS, 'Cor'),
     default_minutes: int(body.defaultMinutes ?? 30, 'Duração padrão', { min: 5, max: 480 }), default_price_cents: int(body.defaultPriceCents, 'Valor padrão', { optional: true }),
-    no_show_charges: body.noShowCharges ? 1 : 0, payout_bp: int(body.payoutBp ?? 0, 'Repasse', { max: 10000 }), hours_json: parseHours(body.hours), active: body.active === false ? 0 : 1 };
+    no_show_charges: body.noShowCharges ? 1 : 0, payout_bp: int(body.payoutBp ?? 0, 'Repasse', { max: 10000 }), hours_json: parseHours(body.hours), active: body.active === false ? 0 : 1,
+    cpf: digits(body.cpf ?? old?.cpf), receita_saude: (body.receitaSaude ?? old?.receita_saude === 1) ? 1 : 0, receita_registry: text(body.receitaRegistry ?? old?.receita_registry, 'Registro no Receita Saúde', { max: 15 }) };
+  if (v.cpf && !validCpf(v.cpf)) bad('CPF do profissional: confira os números');
   const keys = Object.keys(v), key = id ?? uid();
   if (old) db.prepare(`UPDATE professional SET ${keys.map(k => `${k}=?`).join(',')},revision=revision+1 WHERE id=?`).run(...Object.values(v), key);
   else db.prepare(`INSERT INTO professional(id,created_at,${keys.join(',')}) VALUES (?,?,${keys.map(() => '?').join(',')})`).run(key, ctx.stamp(), ...Object.values(v));

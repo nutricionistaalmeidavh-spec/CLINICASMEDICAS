@@ -9,9 +9,19 @@ export const POLICY = {
   'consents:write': ['admin', 'reception', 'professional'],
   'records:read': ['professional'], 'records:write': ['professional'], 'documents:write': ['professional'],
   'templates:write': ['admin'],
+  // Dinheiro. A recepção cuida do caixa e do que há a receber; o resto é da gestão.
+  'cash:use': ['admin', 'manager', 'reception'], 'receivables:read': ['admin', 'manager', 'reception'],
+  'quotes:read': ALL, 'quotes:write': ['admin', 'reception', 'professional'], 'packages:write': ['admin', 'reception'],
+  'charges:manage': ['admin', 'manager'], 'cash:history': ['admin', 'manager'],
+  'expenses:use': ['admin', 'manager'], 'payouts:use': ['admin', 'manager'], 'payouts:own': ['professional'], 'result:read': ['admin', 'manager'], 'rs:use': ['admin', 'manager'],
+  'invoices:use': ['admin', 'manager'], 'fiscal:setup': ['admin'],
+  'stock:read': ALL, 'stock:write': ['admin', 'manager', 'reception'],
 };
-export const can = (role, permission) => (POLICY[permission] ?? []).includes(role);
-export const permissionsFor = role => Object.keys(POLICY).filter(p => can(role, p));
+/** O que o administrador pode liberar para a recepção. Registro clínico não está aqui, e não pode estar. */
+export const GRANTS = { expenses: ['expenses:use'], payouts: ['payouts:use'], result: ['result:read', 'cash:history'], rs: ['rs:use'] };
+export const can = (role, permission, grants = {}) => (POLICY[permission] ?? []).includes(role)
+  || (role === 'reception' && Object.keys(GRANTS).some(k => grants[k] === true && GRANTS[k].includes(permission)));
+export const permissionsFor = (role, grants = {}) => Object.keys(POLICY).filter(p => can(role, p, grants));
 
 /**
  * Leitura de um registro clínico.

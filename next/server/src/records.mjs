@@ -10,6 +10,7 @@ import { bad, conflict, forbidden, missing, rule, text } from './errors.mjs';
 import { audit, checkRevision, uid } from './db.mjs';
 import { emergencyOpen, isLinked, link, row as patientRow } from './patients.mjs';
 import { readSettings } from './team.mjs';
+import { syncAppointment } from './finance.mjs';
 
 /** Decide a leitura de tudo o que um profissional produziu sobre um paciente. */
 export function reader(ctx, patientId) {
@@ -69,7 +70,10 @@ export function finalize(ctx, id, body) {
   if (!hasContent(t, data)) bad('O registro está vazio. Escreva o atendimento antes de finalizar.');
   const at = ctx.stamp();
   ctx.db.prepare("UPDATE record SET data_sealed=?,status='final',finalized_at=?,finalized_by=?,updated_at=?,revision=revision+1 WHERE id=?").run(ctx.vault.seal(data, `record:${id}`), at, ctx.user.id, at, id);
-  if (r.appointment_id) ctx.db.prepare("UPDATE appointment SET status='done',charge=CASE kind WHEN 'return' THEN 0 ELSE 1 END,finished_at=?,updated_at=?,revision=revision+1 WHERE id=? AND status='in_service'").run(at, at, r.appointment_id);
+  if (r.appointment_id) {
+    ctx.db.prepare("UPDATE appointment SET status='done',charge=CASE kind WHEN 'return' THEN 0 ELSE 1 END,finished_at=?,updated_at=?,revision=revision+1 WHERE id=? AND status='in_service'").run(at, at, r.appointment_id);
+    syncAppointment(ctx, r.appointment_id);
+  }
   audit(ctx, 'RECORD_FINALIZED', 'record', id);
   return view(ctx, raw(ctx, id));
 }
