@@ -12,12 +12,13 @@ import { cleanRecordData, template } from '../../domain/record-templates.mjs';
 import { brToIso, toMinutes } from '../../domain/time.mjs';
 import { atomic, audit, uid } from './db.mjs';
 import { storeFile } from './records.mjs';
+import { EXTRA, importExtra } from './legacy-extra.mjs';
 
 const CLINIC = ['data/clinic/clinic.db.enc', 'plennus-clinic.db.enc'];
 export const findLegacy = dir => dir ? CLINIC.map(f => path.join(dir, f)).find(f => fs.existsSync(f)) ?? null : null;
 export const importReport = db => { const r = db.prepare('SELECT * FROM legacy_import WHERE id=1').get(); return r ? { importedAt: r.imported_at, ...JSON.parse(r.report_json) } : null; };
 
-const MOVED = ['usuarios', 'profissionais', 'procedimentos', 'pacientes', 'agenda', 'grade_horarios', 'prontuario_atendimentos', 'prontuario_adendos', 'documentos_emitidos', 'documentos_templates', 'arquivos_clinicos', 'consentimentos', 'configuracoes'];
+const MOVED = ['usuarios', 'profissionais', 'procedimentos', 'pacientes', 'agenda', 'grade_horarios', 'prontuario_atendimentos', 'prontuario_adendos', 'documentos_emitidos', 'documentos_templates', 'arquivos_clinicos', 'consentimentos', 'configuracoes', ...EXTRA];
 const TECHNICAL = /^(sqlite_|schema_|data_isolation|audit_log|import_history)/;
 const STATUS = { agendado: 'scheduled', confirmado: 'confirmed', espera: 'arrived', atendimento: 'in_service', em_atendimento: 'in_service', realizado: 'done', finalizado: 'done', faltou: 'no_show', cancelado: 'cancelled' };
 const COLORS = ['teal', 'blue', 'grape', 'orange', 'green', 'pink', 'cyan', 'indigo'];
@@ -198,6 +199,8 @@ export async function importLegacy(ctx, legacyDir, decrypt) {
         }
         for (const t of src.db.tables) if (!MOVED.includes(t) && !TECHNICAL.test(t) && !shared) { const n = src.db.count(t); if (n) waiting[t] = Math.max(waiting[t] ?? 0, 0) + n; }
       }
+
+      importExtra(ctx, { clinic, all, pro, pat, proc, appt, at, tick, fail });
 
       /* O que ainda não tem tela aqui continua guardado na cópia e aparece no relatório */
       for (const t of clinic.tables) if (!MOVED.includes(t) && !TECHNICAL.test(t)) { const n = clinic.count(t); if (n) waiting[t] = Math.max(waiting[t] ?? 0, n); }

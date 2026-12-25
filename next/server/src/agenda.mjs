@@ -5,6 +5,7 @@ import { bad, conflict, forbidden, int, missing, oneOf, rule, text } from './err
 import { audit, checkRevision, uid } from './db.mjs';
 import { blockView, listBlocks, readSettings } from './team.mjs';
 import { link, row as patientRow } from './patients.mjs';
+import { syncAppointment } from './finance.mjs';
 
 const SELECT = `SELECT a.*,p.name AS p_name,p.social_name AS p_social,p.mobile AS p_mobile,p.phone AS p_phone,pr.name AS pr_name,pt.name AS proc_name,ro.name AS room_name,
   (SELECT r.status FROM record r WHERE r.appointment_id=a.id) AS record_status FROM appointment a JOIN patient p ON p.id=a.patient_id JOIN professional pr ON pr.id=a.professional_id
@@ -113,6 +114,7 @@ export function update(ctx, id, body) {
   const run = db.prepare(`UPDATE appointment SET professional_id=?,room_id=?,procedure_id=?,date=?,start_min=?,end_min=?,kind=?,price_cents=?,notes=CASE WHEN id=? THEN ? ELSE notes END,overbooked=?,updated_at=?,revision=revision+1 WHERE id=?`);
   for (const p of plan) run.run(v.professionalId, v.roomId, v.procedureId, p.date, p.start, p.end, v.kind, v.priceCents, id, v.notes, moved ? (clash.has(p.date) ? 1 : 0) : p.t.overbooked, t, p.t.id);
   link(ctx, v.patientId, v.professionalId);
+  for (const p of plan) syncAppointment(ctx, p.t.id);
   audit(ctx, 'APPOINTMENT_UPDATED', 'appointment', id, { scope, count: plan.length });
   return { ...get(ctx, id), changed: plan.length };
 }
@@ -138,6 +140,7 @@ export function setStatus(ctx, id, body) {
       called_at=CASE WHEN ?='called' THEN ? WHEN ? IN ('scheduled','confirmed','arrived') THEN NULL ELSE called_at END,started_at=CASE WHEN ?='in_service' THEN COALESCE(started_at,?) ELSE started_at END,
       finished_at=CASE WHEN ?='done' THEN ? ELSE finished_at END,updated_at=?,revision=revision+1 WHERE id=?`).run(to, charge ? 1 : 0, reason, to, t, to, to, t, to, to, t, to, t, t, x.id);
   }
+  for (const x of targets) syncAppointment(ctx, x.id);
   audit(ctx, 'APPOINTMENT_STATUS', 'appointment', id, { from: a.status, to, scope, count: targets.length });
   return { ...get(ctx, id), changed: targets.length };
 }

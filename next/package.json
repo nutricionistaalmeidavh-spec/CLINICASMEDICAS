@@ -1,9 +1,9 @@
 {
   "name": "plennus-clinic-next",
-  "version": "2.0.0-alpha.1",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
-  "description": "Nova base do Plennus Clinic: servidor local, SQLite e interface React",
+  "description": "Sistema de gestão para clínicas e consultórios",
   "license": "MIT",
   "engines": {
     "node": ">=22.16"
@@ -15,14 +15,22 @@
     "build": "tsc -p ui/tsconfig.json && vite build --config ui/vite.config.ts",
     "test": "node --disable-warning=ExperimentalWarning --test server/test/*.test.mjs",
     "test:e2e": "node --disable-warning=ExperimentalWarning --test --test-concurrency=1 e2e/*.e2e.mjs",
-    "desktop": "electron desktop/main.cjs"
+    "desktop": "electron desktop/main.cjs",
+    "edition": "node scripts/edition.mjs",
+    "pack": "npm run build && electron-builder --dir --publish never",
+    "dist": "npm run build && electron-builder --win --publish never"
   },
   "dependencies": {
     "@fontsource-variable/work-sans": "^5.3.1",
+    "@signpdf/signer-p12": "^4.1.0",
+    "@signpdf/signpdf": "^4.1.0",
+    "@signpdf/utils": "^4.1.0",
+    "electron-updater": "^6.8.11",
     "pdfkit": "^0.21.0",
     "qrcode": "^1.5.4",
     "selfsigned": "^5.5.0",
-    "sql.js": "^1.14.2"
+    "sql.js": "^1.14.2",
+    "node-forge": "^1.4.5"
   },
   "devDependencies": {
     "@mantine/core": "^9.9.2",
@@ -31,11 +39,74 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",
+    "electron-builder": "26.15.3",
     "lucide-react": "^1.96.0",
     "playwright-core": "^1.55.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "typescript": "^7.1.2",
-    "vite": "^8.4.6"
+    "vite": "^8.4.6",
+    "xmllint-wasm": "^5.3.0"
+  },
+  "overrides": {
+    "electron-updater": {
+      "semver": "7.8.6"
+    },
+    "app-builder-lib": {
+      "semver": "7.8.6"
+    },
+    "tar": "8.2.1",
+    "minimatch@^9.0.3": "11.0.23",
+    "minimatch@^10.2.5": "11.0.23"
+  },
+  "main": "desktop/main.cjs",
+  "author": "ArtiSys",
+  "productName": "Plennus Clinic",
+  "build": {
+    "appId": "com.plennus.clinic",
+    "productName": "Plennus Clinic",
+    "artifactName": "Plennus-Clinic-Setup-${version}.${ext}",
+    "electronVersion": "44.13.3",
+    "directories": {
+      "output": "dist"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "nutricionistaalmeidavh-spec",
+        "repo": "CLINICASMEDICAS",
+        "releaseType": "release"
+      }
+    ],
+    "files": [
+      "desktop/**",
+      "server/**",
+      "domain/**",
+      "ui/dist/**",
+      "edition-manifest.json",
+      "package.json",
+      "!server/test/**"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "desktop/icon.ico"
+    },
+    "linux": {
+      "target": "dir"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "deleteAppDataOnUninstall": false
+    }
   }
 }

@@ -8,3 +8,4 @@ dist-win8/
 
 .DS_Store
 Thumbs.db
+next/edition-manifest.json

@@ -13,13 +13,13 @@ export const PROFESSIONS = [
   { id: 'medicina', label: 'Médico(a)', council: 'CRM', receitaSaude: '225', template: 'soap' },
   { id: 'odontologia', label: 'Dentista', council: 'CRO', receitaSaude: '226', template: 'soap' },
   { id: 'psicologia', label: 'Psicólogo(a)', council: 'CRP', receitaSaude: '255', template: 'evolucao' },
-  { id: 'fisioterapia', label: 'Fisioterapeuta', council: 'CREFITO', receitaSaude: '231', template: 'evolucao' },
+  { id: 'fisioterapia', label: 'Fisioterapeuta', council: 'CREFITO', receitaSaude: '231', template: 'fis-evolucao' },
   { id: 'terapia-ocupacional', label: 'Terapeuta ocupacional', council: 'CREFITO', receitaSaude: '232', template: 'evolucao' },
   { id: 'fonoaudiologia', label: 'Fonoaudiólogo(a)', council: 'CREFONO', receitaSaude: '230', template: 'evolucao' },
   { id: 'enfermagem', label: 'Enfermeiro(a)', council: 'COREN', receitaSaude: null, template: 'evolucao' },
   { id: 'nutricao', label: 'Nutricionista', council: 'CRN', receitaSaude: null, template: 'evolucao' },
   { id: 'biomedicina', label: 'Biomédico(a)', council: 'CRBM', receitaSaude: null, template: 'evolucao' },
-  { id: 'estetica', label: 'Esteticista', council: '', receitaSaude: null, template: 'evolucao' },
+  { id: 'estetica', label: 'Esteticista', council: '', receitaSaude: null, template: 'est-sessao' },
   { id: 'outra', label: 'Outra', council: '', receitaSaude: null, template: 'evolucao' },
 ];
 export const profession = id => PROFESSIONS.find(p => p.id === id) ?? PROFESSIONS.at(-1);

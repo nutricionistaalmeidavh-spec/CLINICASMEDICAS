@@ -19,7 +19,7 @@ export const row = (ctx, id) => ctx.db.prepare('SELECT * FROM patient WHERE id=?
 
 const summary = (r, today) => ({ id: r.id, name: r.social_name || r.name, legalName: r.name, birthDate: r.birth_date, age: ageOn(r.birth_date, today), cpf: r.cpf, mobile: r.mobile, phone: r.phone, active: r.active === 1 });
 export function view(ctx, r) {
-  const out = { ...summary(r, localDate(ctx.now())), name: r.name, socialName: r.social_name, payerKind: r.payer_kind, payerCpf: r.payer_cpf, guardianCpf: r.guardian_cpf, revision: r.revision, createdAt: r.created_at, linked: isLinked(ctx, r.id) };
+  const out = { ...summary(r, localDate(ctx.now())), name: r.name, socialName: r.social_name, payerKind: r.payer_kind, payerCpf: r.payer_cpf, guardianCpf: r.guardian_cpf, waOptIn: Boolean(r.wa_opt_in), revision: r.revision, createdAt: r.created_at, linked: isLinked(ctx, r.id) };
   for (const [k, col] of FIELDS) out[k] = r[col];
   const minor = out.age !== null && out.age < 18;
   out.pending = [...(minor && !r.guardian_name ? ['Falta o responsável legal'] : []), ...(!payerCpf(r) ? ['Falta o CPF de quem paga (Receita Saúde)'] : []), ...(!r.cpf ? ['Falta o CPF do paciente'] : [])];
@@ -66,6 +66,7 @@ export function save(ctx, id, body, { importing = false } = {}) {
     const twin = db.prepare('SELECT id,name FROM patient WHERE cpf=? AND id<>?').get(v.cpf, id ?? '');
     if (twin) conflict('CPF_EXISTS', `Este CPF já está no cadastro de ${twin.name}`, { id: twin.id });
   }
+  if (typeof body.waOptIn === 'boolean' && body.waOptIn !== Boolean(old?.wa_opt_in)) v.wa_opt_in = body.waOptIn ? ctx.stamp() : null;
   if (typeof body.active === 'boolean') v.active = body.active ? 1 : 0;
   const key = id ?? uid();
   if (body.clinical !== undefined) {

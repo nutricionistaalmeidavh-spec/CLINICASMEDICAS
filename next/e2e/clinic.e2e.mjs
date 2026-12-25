@@ -88,7 +88,7 @@ test('importação por planilha e ajustes abrem sem erro', async t => {
   await p.locator('input[type=file]').setInputFiles({ name: 'lista.csv', mimeType: 'text/csv', buffer: Buffer.from('Nome;Nascimento\nImportada Um;01/02/1990\nSem Data;99/99/9999\n') });
   await p.getByText('Data de nascimento inválida').waitFor(); await p.getByRole('button', { name: 'Importar 1' }).click(); await p.getByText('Importada Um').waitFor();
   for (const r of ['clinica', 'equipe', 'usuarios', 'procedimentos', 'salas', 'modelos', 'aparelhos', 'backup', 'auditoria', 'conta']) { await p.goto(`${s.url}/#/ajustes/${r}`); await p.waitForTimeout(250); assert.equal(await p.getByText('Não foi possível carregar').count(), 0, r); assert.equal(await sideways(p), 0, r); }
-  await p.goto(`${s.url}/#/ajustes/backup`); await p.locator('input[type=password]').nth(0).fill('senha-do-backup'); await p.locator('input[type=password]').nth(1).fill('senha-do-backup'); await p.getByRole('button', { name: 'Criar backup' }).click(); await p.getByRole('link', { name: 'Baixar' }).waitFor();
+  await p.goto(`${s.url}/#/ajustes/backup`); await p.getByLabel('Senha do backup').nth(1).fill('senha-do-backup'); await p.getByLabel('Repita a senha').fill('senha-do-backup'); await p.getByRole('button', { name: 'Criar backup' }).click(); await p.getByRole('link', { name: 'Baixar' }).waitFor();
   assert.deepEqual(errors, []);
 });
 

@@ -1,5 +1,7 @@
 # Plennus Clinic
 
+> O instalador agora sai da pasta [`next/`](next/README.md). O que está descrito abaixo é o sistema antigo, mantido só para testar a migração dos dados.
+
 Sistema desktop de gestão para clínicas médicas e odontológicas, construído com **Electron + JavaScript + sql.js**.
 
 A aplicação foi estruturada para concentrar a jornada operacional da clínica em uma única interface:
