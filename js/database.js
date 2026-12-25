@@ -20,12 +20,8 @@ async function initDatabase() {
         await seedData();
         console.log('Banco carregado e migrado com sucesso');
       } catch (e) {
-        console.warn('Erro ao carregar banco salvo, criando novo:', e);
-        db = new SQL.Database();
-        createTables();
-        migrateSchema();
-        await seedData();
-        saveDatabase();
+        db = null;
+        throw new Error(`O banco existente não pôde ser aberto e foi preservado. ${e.message}`);
       }
     } else {
       db = new SQL.Database();
@@ -276,6 +272,7 @@ function migrateSchema() {
   addColumnIfNotExists('pacientes', 'sexo', 'TEXT');
   addColumnIfNotExists('profissionais', 'uf_crm', "TEXT DEFAULT 'SP'");
   addColumnIfNotExists('profissionais', 'tipo_conselho', "TEXT DEFAULT 'CRM'");
+  addColumnIfNotExists('profissionais', 'profissao', 'TEXT');
   addColumnIfNotExists('agenda', 'chegada_em', 'TEXT');
   addColumnIfNotExists('agenda', 'procedimento_id', 'INTEGER');
   addColumnIfNotExists('agenda', 'convenio_id', 'INTEGER');
@@ -288,21 +285,8 @@ async function hashPassword(password) {
   return Array.from(new Uint8Array(hash)).map(byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
-function generateTemporaryPassword() {
-  const values = new Uint32Array(3);
-  crypto.getRandomValues(values);
-  return Array.from(values).map(value => value.toString(36)).join('-').slice(0, 16);
-}
-
 async function seedData() {
-  // Usuários padrão
-  const existe = db.exec("SELECT COUNT(*) as c FROM usuarios");
-  if (existe[0].values[0][0] === 0) {
-    const defaultPassHash = await hashPassword('123');
-    db.run(`INSERT INTO usuarios (nome, usuario, senha, nivel) VALUES ('Administrador', 'admin', ?, 'admin')`, [defaultPassHash]);
-    db.run(`INSERT INTO usuarios (nome, usuario, senha, nivel) VALUES ('Dr. Roberto Mendes', 'medico', ?, 'medico')`, [defaultPassHash]);
-    db.run(`INSERT INTO usuarios (nome, usuario, senha, nivel) VALUES ('Recepção Central', 'recepcao', ?, 'recepcao')`, [defaultPassHash]);
-  }
+  // Nenhum usuário é criado aqui: a clínica cadastra o administrador no primeiro acesso.
 
   // Templates de documentos
   const templatesExist = db.exec("SELECT COUNT(*) as c FROM documentos_templates");
@@ -328,11 +312,11 @@ async function seedData() {
 
   // Configurações padrão da clínica
   const configKeys = [
-    ['nome_clinica', 'Plennus Clinic – Gestão Médica'],
-    ['endereco_clinica', 'Av. Paulista, 1000, Cj. 42 – Bela Vista'],
-    ['telefone_clinica', '(11) 3456-7890 / (11) 98765-4321'],
-    ['cidade_clinica', 'São Paulo - SP'],
-    ['cnpj_clinica', '12.345.678/0001-90'],
+    ['nome_clinica', 'Minha clínica'],
+    ['endereco_clinica', ''],
+    ['telefone_clinica', ''],
+    ['cidade_clinica', ''],
+    ['cnpj_clinica', ''],
     ['cor_primaria', '#C41E3A']
   ];
 
@@ -344,8 +328,18 @@ async function seedData() {
   });
 }
 
+// sql.js fecha e reabre o banco em export(): isso encerra a transação aberta e zera o
+// last_insert_rowid. Por isso nada é exportado no meio de uma transação.
+let transactionOpen = false;
+let lastInsertId = 0;
+
+function trackTransaction(sql) {
+  if (/^\s*BEGIN\b/i.test(sql)) transactionOpen = true;
+  else if (/^\s*(COMMIT|END)\b/i.test(sql) || /^\s*ROLLBACK\b(?!\s+(TRANSACTION\s+)?TO\b)/i.test(sql)) transactionOpen = false;
+}
+
 function saveDatabase() {
-  if (!db) return;
+  if (!db || transactionOpen) return;
   const data = db.export();
   const buffer = Array.from(data);
   if (window.electronAPI) {
@@ -371,13 +365,17 @@ function query(sql, params = []) {
 
 function run(sql, params = []) {
   if (!db) throw new Error('Banco de dados não inicializado');
-  db.run(sql, params);
+  try { db.run(sql, params); }
+  finally { if (/^\s*(COMMIT|END|ROLLBACK)\b/i.test(sql)) trackTransaction(sql); }
+  trackTransaction(sql);
+  const modified = db.getRowsModified();
+  if (/^\s*(INSERT|REPLACE)\b/i.test(sql)) lastInsertId = db.exec('SELECT last_insert_rowid() as id')[0].values[0][0];
   saveDatabase();
-  return db.getRowsModified();
+  return modified;
 }
 
 function getLastId() {
-  return db.exec('SELECT last_insert_rowid() as id')[0].values[0][0];
+  return lastInsertId;
 }
 
 function validateDatabaseCandidate(data) {
@@ -427,6 +425,7 @@ window.DB = {
   run,
   save: saveDatabase,
   getLastId,
+  inTransaction: () => transactionOpen,
   export: () => db ? db.export() : null,
   validateBackup: validateDatabaseCandidate,
   restoreValidated: restoreValidatedDatabase,

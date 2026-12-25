@@ -169,12 +169,13 @@ A aplicação foi estruturada para concentrar a jornada operacional da clínica 
 
 ## Acesso inicial
 
-A instalação pode possuir a credencial inicial de bootstrap:
+A instalação não vem com usuário nem senha. No primeiro acesso, a clínica cria a conta de administrador, com senha de pelo menos 10 caracteres.
 
-- **Usuário:** `admin`
-- **Senha inicial:** `123`
+Contas antigas que ainda usam a senha `123` precisam trocá-la ao entrar.
 
-A senha `123` **não pode permanecer em uso**. No primeiro acesso com essa senha, o sistema exige a definição imediata de uma nova senha com pelo menos 10 caracteres antes de liberar a aplicação.
+## Prontuário
+
+O registro começa como rascunho. Depois de finalizado, não pode ser alterado nem apagado: a trava fica no banco. A correção é feita por adendo, com motivo, autor e data.
 
 ## Persistência e backup
 

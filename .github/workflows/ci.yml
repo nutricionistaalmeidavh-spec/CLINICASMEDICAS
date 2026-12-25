@@ -30,3 +30,16 @@ jobs:
 
       - name: Automated tests
         run: npm test
+
+  legacy-app:
+    # Abre o aplicativo de verdade. Os testes de unidade não percebem falhas de abertura.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: xvfb-run -a npm run test:e2e:legacy

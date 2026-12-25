@@ -7,15 +7,8 @@
     return typeof access?.canManageBackups === 'function' ? access.canManageBackups(role) : role === 'admin';
   }
 
-  function requestPassword() {
-    if (typeof root.solicitarSenhaBackup === 'function') return root.solicitarSenhaBackup(true);
-    const password = prompt('Senha do backup completo (mínimo 10 caracteres):');
-    if (password == null) return null;
-    if (password.length < 10) {
-      alert('A senha do backup deve ter pelo menos 10 caracteres.');
-      return null;
-    }
-    return password;
+  async function requestPassword() {
+    return root.solicitarSenhaBackup(true);
   }
 
   async function fazerBackupCompleto() {
@@ -27,7 +20,7 @@
     }
     const token = root.DB?.session?.()?.token || null;
     if (!token) return alert('Sua sessão administrativa expirou. Faça login novamente antes de criar o backup.');
-    const password = requestPassword();
+    const password = await requestPassword();
     if (!password) return;
     const result = await api.save(token, password);
     if (result?.ok) {

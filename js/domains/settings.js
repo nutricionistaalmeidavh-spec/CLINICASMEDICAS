@@ -225,7 +225,7 @@ function carregarUsuariosConfig() {
 
   const users = DB.query('SELECT id, nome, usuario, nivel, ativo FROM usuarios ORDER BY id');
   const roleClass = { admin: 'badge-admin', medico: 'badge-medico', recepcao: 'badge-recepcao' };
-  const roleMap = { admin: 'Administrador', medico: 'Médico', recepcao: 'Recepção' };
+  const roleMap = { admin: 'Administrador', medico: 'Profissional', recepcao: 'Recepção' };
 
   tbody.innerHTML = users.map(u => `
     <tr>
@@ -296,27 +296,23 @@ async function alterarSenha() {
   alert('Sua senha foi alterada com sucesso.');
 }
 
-function solicitarSenhaBackup(confirmar = false) {
-  const senha = prompt('Senha do backup (mínimo 10 caracteres). Guarde esta senha: ela será necessária para restaurar o arquivo em outro computador.');
-  if (senha == null) return null;
-  if (senha.length < 10) {
-    alert('A senha do backup deve ter pelo menos 10 caracteres.');
-    return null;
-  }
-  if (confirmar) {
-    const repeticao = prompt('Confirme a senha do backup:');
-    if (repeticao !== senha) {
-      alert('As senhas do backup não coincidem.');
-      return null;
-    }
-  }
-  return senha;
+async function solicitarSenhaBackup(confirmar = false) {
+  const fields = [{ name: 'senha', label: 'Senha do backup', type: 'password', autocomplete: 'new-password' }];
+  if (confirmar) fields.push({ name: 'repeticao', label: 'Repita a senha', type: 'password', autocomplete: 'new-password' });
+  const answer = await window.PlennusDialog.ask({
+    title: confirmar ? 'Proteger o backup' : 'Abrir o backup',
+    message: confirmar ? 'Guarde esta senha: sem ela não é possível restaurar o arquivo.' : 'Informe a senha usada quando o backup foi feito.',
+    fields,
+    validate: values => values.senha.length < 10 ? 'A senha do backup tem pelo menos 10 caracteres.'
+      : confirmar && values.senha !== values.repeticao ? 'As senhas não são iguais.' : null
+  });
+  return answer ? answer.senha : null;
 }
 
 async function fazerBackup() {
   if (!requireSettingsCapability('canManageBackups', 'Apenas administradores podem exportar backups.')) return;
   if (!window.electronAPI) return alert('Backup disponível apenas no aplicativo Electron.');
-  const senha = solicitarSenhaBackup(true);
+  const senha = await solicitarSenhaBackup(true);
   if (!senha) return;
   const data = DB.export();
   const res = await window.electronAPI.salvarBackup(Array.from(data), senha);
@@ -329,7 +325,7 @@ async function restaurarBackup() {
   if (!confirm('ATENÇÃO: Restaurar um backup substituirá todos os dados atuais do sistema. Um snapshot de segurança será criado antes da troca. Deseja continuar?')) return;
   if (!window.electronAPI) return alert('Restauração disponível apenas no Electron.');
 
-  const senha = solicitarSenhaBackup(false);
+  const senha = await solicitarSenhaBackup(false);
   if (!senha) return;
   const res = await window.electronAPI.abrirBackup(senha);
   if (!res.ok) {

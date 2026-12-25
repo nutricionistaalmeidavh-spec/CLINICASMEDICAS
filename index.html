@@ -17,16 +17,16 @@
         <p>Sistema de Gestão de Clínicas e Consultórios</p>
       </div>
       <div class="login-body">
-        <div class="form-group">
-          <label>Usuário</label>
-          <input type="text" id="login-user" value="admin" placeholder="Digite seu usuário">
+        <div class="form-group" data-login-field>
+          <label for="login-user">Usuário</label>
+          <input type="text" id="login-user" autocomplete="username" placeholder="Digite seu usuário">
         </div>
-        <div class="form-group">
-          <label>Senha</label>
-          <input type="password" id="login-pass" value="123" placeholder="Digite sua senha">
+        <div class="form-group" data-login-field>
+          <label for="login-pass">Senha</label>
+          <input type="password" id="login-pass" autocomplete="current-password" placeholder="Digite sua senha">
         </div>
-        <button class="btn btn-primary" onclick="fazerLogin()">ENTRAR</button>
-        <p class="login-hint">Use as credenciais definidas na primeira execução.</p>
+        <button class="btn btn-primary" data-login-field onclick="fazerLogin()">ENTRAR</button>
+        <p class="login-hint" data-login-field>Esqueceu a senha? Peça ao administrador da clínica.</p>
       </div>
     </div>
   </div>
@@ -362,7 +362,8 @@
 
               <div class="form-actions" style="justify-content:space-between;">
                 <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                  <button class="btn btn-primary btn-sm" onclick="salvarAtendimentoPep()">💾 Salvar Atendimento</button>
+                  <button class="btn btn-primary btn-sm" onclick="salvarAtendimentoPep(false)">💾 Salvar rascunho</button>
+                  <button class="btn btn-success btn-sm" id="pep-finalizar" onclick="finalizarAtendimentoPep()">🔒 Finalizar registro</button>
                   <button class="btn btn-success btn-sm" onclick="gerarPdfReceitaPep()">🖨️ Imprimir Receita (PDF)</button>
                   <button class="btn btn-info btn-sm" onclick="gerarPdfAtendimentoPep()">📄 Imprimir Resumo (PDF)</button>
                 </div>
@@ -471,7 +472,9 @@
             <div class="form-row">
               <div class="form-group"><label>Nome *</label><input type="text" id="prof-nome"></div>
               <div class="form-group"><label>Especialidade</label><input type="text" id="prof-esp"></div>
-              <div class="form-group" style="max-width:120px;"><label>CRM</label><input type="text" id="prof-crm"></div>
+              <div class="form-group" style="max-width:190px;"><label for="prof-profissao">Profissão</label><select id="prof-profissao" onchange="sugerirConselho()"></select></div>
+              <div class="form-group" style="max-width:110px;"><label for="prof-conselho">Conselho</label><input type="text" id="prof-conselho" placeholder="CRM"></div>
+              <div class="form-group" style="max-width:120px;"><label for="prof-crm">Nº do registro</label><input type="text" id="prof-crm"></div>
               <div class="form-group" style="max-width:140px;"><label>Telefone</label><input type="text" id="prof-tel"></div>
               <div class="form-group" style="max-width:100px;"><label>% Repasse</label><input type="number" id="prof-perc" value="30"></div>
             </div>
@@ -654,7 +657,7 @@
               <div class="form-group" style="max-width:150px;">
                 <label>Perfil (Nível)</label>
                 <select id="usr-nivel">
-                  <option value="medico">Médico / Profissional</option>
+                  <option value="medico">Profissional de saúde</option>
                   <option value="recepcao">Recepção / Secretária</option>
                   <option value="admin">Administrador</option>
                 </select>

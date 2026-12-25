@@ -116,7 +116,7 @@ function stageCompositePayload(userData, payload, safeStorage, sessionId) {
 
 function createCompositeBackupService({ app, safeStorage, isolationService, dialog, logger = console } = {}) {
   if (!app?.getPath || !safeStorage || !isolationService) throw new Error('Dependências do backup composto ausentes.');
-  ensureSafeStorage(safeStorage);
+  // A criptografia só pode ser consultada depois de app.whenReady(); por isso é conferida no uso.
   const restoreSessions = new Map();
 
   function userData() { return app.getPath('userData'); }
