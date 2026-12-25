@@ -15,6 +15,7 @@ export const POLICY = {
   'charges:manage': ['admin', 'manager'], 'cash:history': ['admin', 'manager'],
   'expenses:use': ['admin', 'manager'], 'payouts:use': ['admin', 'manager'], 'payouts:own': ['professional'], 'result:read': ['admin', 'manager'], 'rs:use': ['admin', 'manager'],
   'invoices:use': ['admin', 'manager'], 'fiscal:setup': ['admin'],
+  'crm:use': ['admin', 'manager', 'reception'], 'reports:read': ['admin', 'manager'],
   'stock:read': ALL, 'stock:write': ['admin', 'manager', 'reception'],
 };
 /** O que o administrador pode liberar para a recepção. Registro clínico não está aqui, e não pode estar. */
@@ -28,7 +29,9 @@ export const permissionsFor = (role, grants = {}) => Object.keys(POLICY).filter(
  * O autor sempre lê o que escreveu. Compartilhar é escolha da clínica, vale só para quem atende
  * o paciente e nunca inclui psicologia. Fora disso, só com acesso emergencial aberto.
  */
-export function canReadRecord({ viewerProfessionalId, authorProfessionalId, authorProfession, linked, shareRecords, emergency }) {
+export function canReadRecord({ viewerProfessionalId, authorProfessionalId, authorProfession, linked, shareRecords, emergency, restricted = false }) {
+  // Material de avaliação psicológica é de acesso exclusivo do psicólogo (Resolução CFP 1/2009). Nem a emergência abre.
+  if (restricted) return Boolean(viewerProfessionalId) && viewerProfessionalId === authorProfessionalId;
   if (emergency) return true;
   if (!viewerProfessionalId) return false;
   if (viewerProfessionalId === authorProfessionalId) return true;

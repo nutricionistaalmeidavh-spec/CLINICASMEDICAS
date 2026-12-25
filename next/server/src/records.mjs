@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { canReadRecord } from '../../domain/access.mjs';
 import { profession } from '../../domain/people.mjs';
-import { cleanRecordData, hasContent, template as findTemplate } from '../../domain/record-templates.mjs';
+import { cleanRecordData, fieldText, hasContent, template as findTemplate, templatesFor } from '../../domain/record-templates.mjs';
 import { localDate } from '../../domain/time.mjs';
 import { bad, conflict, forbidden, missing, rule, text } from './errors.mjs';
 import { audit, checkRevision, uid } from './db.mjs';
@@ -15,13 +15,13 @@ import { syncAppointment } from './finance.mjs';
 /** Decide a leitura de tudo o que um profissional produziu sobre um paciente. */
 export function reader(ctx, patientId) {
   const linked = isLinked(ctx, patientId), emergency = Boolean(emergencyOpen(ctx, patientId)), shareRecords = readSettings(ctx.db).shareRecords;
-  return x => canReadRecord({ viewerProfessionalId: ctx.user.professionalId, authorProfessionalId: x.professional_id, authorProfession: x.pr_profession, linked, shareRecords, emergency });
+  return x => canReadRecord({ viewerProfessionalId: ctx.user.professionalId, authorProfessionalId: x.professional_id, authorProfession: x.pr_profession, linked, shareRecords, emergency, restricted: x.restricted === 1 });
 }
 const REC = 'SELECT r.*,pr.name AS pr_name,pr.profession AS pr_profession,pr.council,pr.registry FROM record r JOIN professional pr ON pr.id=r.professional_id';
 const raw = (ctx, id) => ctx.db.prepare(`${REC} WHERE r.id=?`).get(id) ?? missing('Registro não encontrado');
 function view(ctx, r) {
   return { id: r.id, patientId: r.patient_id, professionalId: r.professional_id, professionalName: r.pr_name, appointmentId: r.appointment_id, template: r.template, templateVersion: r.template_version, occurredAt: r.occurred_at,
-    data: ctx.vault.open(r.data_sealed, `record:${r.id}`), status: r.status, finalizedAt: r.finalized_at, revision: r.revision, updatedAt: r.updated_at, mine: r.professional_id === ctx.user.professionalId,
+    data: ctx.vault.open(r.data_sealed, `record:${r.id}`), status: r.status, restricted: r.restricted === 1, finalizedAt: r.finalized_at, revision: r.revision, updatedAt: r.updated_at, mine: r.professional_id === ctx.user.professionalId,
     addenda: ctx.db.prepare('SELECT * FROM addendum WHERE record_id=? ORDER BY created_at,rowid').all(r.id).map(a => ({ id: a.id, author: a.author_name, createdAt: a.created_at, ...ctx.vault.open(a.body_sealed, `addendum:${a.id}`) })) };
 }
 /** Rascunho é só do autor: colega e acesso emergencial veem apenas o que foi finalizado. */
@@ -49,7 +49,7 @@ export function open(ctx, body) {
   }
   patientRow(ctx, patientId ?? '');
   const t = findTemplate(body.template ?? profession(pro.profession).template) ?? bad('Modelo de registro inválido'), id = uid(), at = ctx.stamp();
-  db.prepare('INSERT INTO record(id,patient_id,professional_id,appointment_id,template,template_version,occurred_at,data_sealed,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)').run(id, patientId, me, appointment?.id ?? null, t.id, t.version, occurred, ctx.vault.seal({}, `record:${id}`), at, at);
+  db.prepare('INSERT INTO record(id,patient_id,professional_id,appointment_id,template,template_version,occurred_at,data_sealed,created_at,updated_at,restricted) VALUES (?,?,?,?,?,?,?,?,?,?,?)').run(id, patientId, me, appointment?.id ?? null, t.id, t.version, occurred, ctx.vault.seal({}, `record:${id}`), at, at, t.restricted ? 1 : 0);
   link(ctx, patientId, me);
   audit(ctx, 'RECORD_OPENED', 'record', id);
   return view(ctx, raw(ctx, id));
@@ -58,7 +58,14 @@ export function saveDraft(ctx, id, body) {
   const r = mine(ctx, id);
   if (r.status === 'final') conflict('RECORD_LOCKED', 'Registro finalizado não pode ser alterado. Use um adendo.');
   checkRevision(r, body.revision);
-  const data = rule(() => cleanRecordData(findTemplate(r.template), body.data));
+  let t = findTemplate(r.template);
+  if (body.template && body.template !== r.template) {
+    // Trocar de ficha só com o rascunho vazio: assim nenhum campo escrito some.
+    const pro = ctx.db.prepare('SELECT profession FROM professional WHERE id=?').get(r.professional_id);
+    t = templatesFor(pro.profession).find(x => x.id === body.template) ?? bad('Ficha inválida'); if (Object.keys(ctx.vault.open(r.data_sealed, `record:${id}`)).length) bad('Apague o que escreveu antes de trocar de ficha');
+    ctx.db.prepare('UPDATE record SET template=?,template_version=?,restricted=? WHERE id=?').run(t.id, t.version, t.restricted ? 1 : 0, id);
+  }
+  const data = rule(() => cleanRecordData(t, body.data));
   ctx.db.prepare('UPDATE record SET data_sealed=?,updated_at=?,revision=revision+1 WHERE id=?').run(ctx.vault.seal(data, `record:${id}`), ctx.stamp(), id);
   return { id, revision: r.revision + 1, updatedAt: ctx.stamp() };
 }
@@ -193,7 +200,7 @@ export function recordContent(ctx, id) {
   const r = get(ctx, id), t = findTemplate(r.template), p = patientRow(ctx, r.patientId), pr = ctx.db.prepare('SELECT council,registry FROM professional WHERE id=?').get(r.professionalId);
   if (r.status !== 'final') bad('Finalize o registro antes de gerar o PDF');
   const parts = [`Paciente: ${p.name}${p.cpf ? `   CPF: ${cpfMask(p.cpf)}` : ''}`, `Atendimento em ${brDate(r.occurredAt)} às ${r.occurredAt.slice(11, 16)}`, ''];
-  for (const f of t.fields) if (r.data[f.id] !== undefined) parts.push(f.type === 'text' ? `${f.label}\n${r.data[f.id]}\n` : `${f.label}: ${f.type === 'number' ? String(r.data[f.id]).replace('.', ',') : r.data[f.id]}`);
+  for (const f of t.fields) if (r.data[f.id] !== undefined) parts.push(['text', 'grid', 'bodymap'].includes(f.type) ? `${f.label}\n${fieldText(f, r.data[f.id])}\n` : `${f.label}: ${fieldText(f, r.data[f.id])}`);
   for (const a of r.addenda) parts.push('', `Adendo de ${brDate(a.createdAt)} às ${a.createdAt.slice(11, 16)}, por ${a.author}\nMotivo: ${a.reason}\n${a.text}`);
   return { title: t.name, body: parts.join('\n'), issuedAt: r.finalizedAt, signer: r.professionalName, registry: [pr.council, pr.registry].filter(Boolean).join(' ') };
 }

@@ -21,6 +21,8 @@ import { atomic, audit, command, openDatabase, schemaVersion } from './db.mjs';
 import { HttpError, bad, forbidden, missing } from './errors.mjs';
 import { certificate, createPairing, isLocalAddress, lanAddresses } from './lan.mjs';
 import { findLegacy, importLegacy, importReport } from './legacy.mjs';
+import * as clinical from './clinical.mjs';
+import * as insights from './insights.mjs';
 import * as finance from './finance.mjs';
 import * as invoices from './invoices.mjs';
 import * as patients from './patients.mjs';
@@ -192,6 +194,23 @@ export async function createApp({ dataDir, now = () => new Date(), protector, le
   get('/procedures/:id/materials', 'stock:read', (c, m) => finance.materials(c, m[1]));
   write('PUT', '/procedures/:id/materials', 'team:write', (c, m) => finance.saveMaterials(c, m[1], c.body));
 
+  /* ---------- Especialidades, contatos e relatórios ---------- */
+  get('/patients/:id/exams', 'patients:read', (c, m) => clinical.exams(c, m[1]));
+  write('POST', '/patients/:id/exams', 'records:write', (c, m) => clinical.saveExam(c, m[1], c.body), 201);
+  write('POST', '/exams/:id/review', 'records:write', (c, m) => clinical.reviewExam(c, m[1], c.body));
+  get('/patients/:id/trends', 'patients:read', (c, m) => clinical.trends(c, m[1]));
+  get('/patients/:id/teeth', 'patients:read', (c, m) => clinical.marks(c, m[1]));
+  write('POST', '/patients/:id/teeth', 'records:write', (c, m) => clinical.addMark(c, m[1], c.body), 201);
+  write('POST', '/teeth/:id/resolve', 'records:write', (c, m) => clinical.resolveMark(c, m[1], c.body));
+  get('/tasks', 'records:read', c => clinical.tasks(c));
+  write('POST', '/tasks', 'records:write', c => clinical.addTask(c, c.body), 201);
+  write('POST', '/tasks/:id/done', 'records:write', (c, m) => clinical.doneTask(c, m[1]));
+  get('/alerts', 'agenda:read', c => insights.alerts(c, p => can(c.user.role, p, grants())));
+  get('/contacts', 'crm:use', c => insights.contacts(c));
+  write('POST', '/contacts', 'crm:use', c => insights.logContact(c, c.body), 201);
+  get('/patients/:id/contacts', 'crm:use', (c, m) => insights.contactHistory(c, m[1]));
+  get('/reports', 'reports:read', c => insights.report(c, q(c, 'from'), q(c, 'to')));
+
   get('/audit', 'audit:read', c => {
     const before = num(c, 'before', 9e15, 9e15), rows = db.prepare('SELECT a.*,COALESCE(o.display_name,a.actor_id) AS actor FROM audit_log a LEFT JOIN operator_account o ON o.id=a.actor_id WHERE a.id<? ORDER BY a.id DESC LIMIT 60').all(before);
     return { items: rows.map(r => ({ id: r.id, at: r.at, actor: r.actor === 'system' ? 'Sistema' : r.actor, action: r.action, entity: r.entity, detail: JSON.parse(r.detail_json) })), next: rows.length === 60 ? rows.at(-1).id : null };
@@ -302,7 +321,7 @@ export async function createApp({ dataDir, now = () => new Date(), protector, le
   const listener = channel => (req, res) => handle(req, res, channel).catch(e => {
     if (res.headersSent) return res.destroy();
     if (e instanceof HttpError) return send(res, e.status, { code: e.code, message: e.message, details: e.details });
-    if (/Registro finalizado|Adendo não|Documento emitido|Atendimento realizado|Pagamento registrado|Caixa fechado|Movimento de estoque/.test(e.message)) return send(res, 409, { code: 'LOCKED', message: e.message });
+    if (/Registro finalizado|Adendo não|Documento emitido|Atendimento realizado|Pagamento registrado|Caixa fechado|Marcação do odontograma|Movimento de estoque/.test(e.message)) return send(res, 409, { code: 'LOCKED', message: e.message });
     console.error(e); send(res, 500, { code: 'INTERNAL', message: 'Algo deu errado. Nada foi gravado. Tente de novo.' });
   });
 
