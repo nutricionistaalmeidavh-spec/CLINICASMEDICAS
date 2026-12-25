@@ -115,3 +115,10 @@ test('workflow de release valida exe, blockmap e latest.yml antes de publicar', 
   assert.match(workflow, /gh release/);
   assert.match(workflow, /refs\/heads\/main/);
 });
+
+test('entrar na main não publica: a release só sai por pedido manual', () => {
+  const workflow = fs.readFileSync(path.join(root, '.github/workflows/desktop-release.yml'), 'utf8');
+  assert.doesNotMatch(workflow, /^\s*push:/m);
+  assert.match(workflow, /publicar:[\s\S]*?default: false/);
+  assert.match(workflow, /if: github\.event_name == 'workflow_dispatch' && inputs\.publicar && github\.ref == 'refs\/heads\/main'/);
+});

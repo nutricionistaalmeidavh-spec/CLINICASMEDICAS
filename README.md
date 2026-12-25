@@ -203,7 +203,7 @@ O desktop usa `electron-updater` com GitHub Releases.
 
 Fluxo:
 
-`main → GitHub Actions → testes → build Windows → GitHub Release → electron-updater`
+`pedido manual com "publicar" → testes → build Windows → GitHub Release → electron-updater`
 
 O workflow gera e valida:
 
@@ -313,3 +313,7 @@ Renderer
 - Assinatura eletrônica externa de documentos clínicos não faz parte do escopo atual.
 - O desktop mantém arquitetura local-first e não depende de Cloudflare para atualizações.
 - Atualizações do desktop são distribuídas por GitHub Releases.
+
+## Publicar uma versão
+
+Entrar na `main` não publica nada. Para publicar o instalador e a atualização automática dos clientes: Actions, **Plennus Desktop Release**, Run workflow na `main`, com **publicar** marcado. Sem marcar, o workflow só gera o instalador para teste.

@@ -6,7 +6,7 @@ export function renderPdf({ clinic, title, body, issuedAt, signer = '', registry
     doc.on('data', c => out.push(c)).on('end', () => resolve(Buffer.concat(out))).on('error', reject);
     // As fontes padrão do PDF cobrem o português; o que ficar de fora vira "?" em vez de sumir calado.
     const clean = s => String(s).normalize('NFC').replace(/\r/g, '').replace(/\t/g, '    ').replace(/[^\n\x20-\xff\u2013\u2014\u2018\u2019\u201c\u201d\u2022\u2026\u20ac]/g, '?');
-    doc.font('Helvetica-Bold').fontSize(13).fillColor('#2f4a3c').text(clean(clinic.clinicName || ' '));
+    doc.font('Helvetica-Bold').fontSize(13).fillColor('#04716c').text(clean(clinic.clinicName || ' '));
     doc.font('Helvetica').fontSize(9).fillColor('#555').text(clean([clinic.address, clinic.city, clinic.phone, clinic.cnpj && `CNPJ ${clinic.cnpj}`].filter(Boolean).join('  ·  ') || ' '));
     doc.moveDown(0.6).strokeColor('#c9d3cc').lineWidth(0.8).moveTo(62, doc.y).lineTo(533, doc.y).stroke().moveDown(1.4);
     doc.font('Helvetica-Bold').fontSize(14).fillColor('#111').text(clean(title), { align: 'center' }).moveDown(1.2);

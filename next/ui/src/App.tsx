@@ -2,7 +2,7 @@ import { Center, Loader, Text } from '@mantine/core';
 import { CalendarDays, DoorOpen, House, LogOut, Settings as Gear, Users } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, errorText, onAccessChange } from './api';
-import { Ctx } from './kit/ui';
+import { Ctx, Initials } from './kit/ui';
 import { AgendaScreen } from './screens/Agenda';
 import { Login, NewPassword, Pairing, Setup } from './screens/Entry';
 import { MyDay } from './screens/MyDay';
@@ -29,11 +29,11 @@ export function App() {
   if (user.mustChange) return <NewPassword done={refresh} />;
   if (!ctx) return <Center h="100dvh"><Loader aria-label="Abrindo" /></Center>;
   const items = [['dia', 'Meu dia', House, true], ['agenda', 'Agenda', CalendarDays, true], ['recepcao', 'Recepção', DoorOpen, ['admin', 'reception', 'manager'].includes(user.role)], ['pacientes', 'Pacientes', Users, true], ['ajustes', 'Ajustes', Gear, true]] as const;
-  const at = path[0] || 'dia', nav = items.filter(i => i[3]).map(([k, label, I]) => <a key={k} className="nav" href={`#/${k}`} aria-current={at === k || (k === 'pacientes' && at === 'registro') ? 'page' : undefined}><I size={20} aria-hidden />{label}</a>);
+  const at = path[0] || 'dia', nav = items.filter(i => i[3]).map(([k, label, I]) => <a key={k} className="nav" href={`#/${k}`} aria-current={at === k || (k === 'pacientes' && at === 'registro') ? 'page' : undefined}><I size={19} aria-hidden /><span>{label}</span></a>);
   const logout = async () => { await api.post('/logout').catch(() => {}); location.hash = ''; await refresh(); };
   return <Ctx.Provider value={ctx}><div className="shell">
-    <nav className="side" aria-label="Principal"><div className="brand"><img src="/icon.svg" width={34} height={34} alt="" /><span className="grow cut">{ctx.boot.settings.clinicName}</span></div>{nav}
-      <div style={{ marginTop: 'auto' }}><Text fz="sm" px={12} pb={4} c="#c3d3c7">{user.displayName}<br />{session.roles[user.role]}</Text><button className="nav" onClick={logout}><LogOut size={20} aria-hidden />Sair</button></div></nav>
+    <header className="top"><div className="brand"><img src="/icon.svg" width={32} height={32} alt="" /><span className="cut">{ctx.boot.settings.clinicName}</span></div><nav className="links" aria-label="Principal">{nav}</nav>
+      <div className="me" title={`${user.displayName}, ${session.roles[user.role]}`}><Initials name={user.displayName} /><div className="who"><Text fz="sm" fw={600} className="cut">{user.displayName}</Text><Text fz="xs" c="dimmed">{session.roles[user.role]}</Text></div><button className="nav" onClick={logout}><LogOut size={18} aria-hidden /><span>Sair</span></button></div></header>
     <main className="main"><div className="wide" key={path.slice(0, 2).join('/')}>
       {at === 'agenda' ? <AgendaScreen /> : at === 'recepcao' ? <Reception /> : at === 'pacientes' ? path[1] ? <PatientScreen id={path[1]} /> : <Patients /> : at === 'registro' && path[1] ? <RecordScreen id={path[1]} /> : at === 'ajustes' ? <SettingsScreen tab={path[1]} logout={logout} /> : <MyDay />}
     </div></main>

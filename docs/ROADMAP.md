@@ -31,5 +31,11 @@
 - [x] Documentos em PDF e consentimentos
 - [ ] Um dia real em clínica, sem usar a tela antiga
 
+## P3: dinheiro (`next/`)
+- [ ] Caixa do dia da recepção: a receber, recebido por forma de pagamento e fechamento
+- [ ] Financeiro do administrador: resultado do mês, contas a receber, despesas e repasse
+- [ ] Receita Saúde: conferência, pendências de CPF e CSV
+- [ ] Acesso da recepção: por padrão só caixa do dia e contas a receber. A clínica pode liberar o financeiro inteiro ou por partes. Só o administrador muda, com auditoria e conferência no servidor. Registro clínico nunca entra nessa liberação
+
 ## Próximos
-P3 financeiro e Receita Saúde · P4 módulos por especialidade e fim da tela antiga · P5 WhatsApp e atendimento on-line · P6 venda e licença · P7 diferenciais. Detalhes entram aqui quando cada marco começar.
+P4 módulos por especialidade e fim da tela antiga · P5 WhatsApp e atendimento on-line · P6 venda e licença · P7 diferenciais. Detalhes entram aqui quando cada marco começar.

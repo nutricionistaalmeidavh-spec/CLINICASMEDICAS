@@ -5,7 +5,9 @@ import { api } from '../api';
 import { ErrorBox, useBusy } from '../kit/ui';
 import type { Session } from '../types';
 
-const Frame = ({ title, sub, onSubmit, children }: { title: string; sub: ReactNode; onSubmit: () => void; children: ReactNode }) => <div className="entry"><form className="card" onSubmit={(e: FormEvent) => { e.preventDefault(); onSubmit(); }}><Stack><img src="/icon.svg" width={48} height={48} alt="" /><div><Title order={1} fz={24}>{title}</Title><Text c="dimmed" fz="sm" mt={4} component="div">{sub}</Text></div>{children}</Stack></form></div>;
+/** Desenho da grade da agenda: [coluna, topo, altura, tom]. Só enfeite, por isso fora da leitura de tela. */
+const ART: [number, number, number, string][] = [[0, 0, 96, 'a'], [0, 112, 150, 'b'], [0, 278, 70, 'c'], [1, 40, 130, 'c'], [1, 186, 86, 'd'], [1, 288, 120, 'a'], [2, 0, 64, 'c'], [2, 80, 120, 'a'], [2, 216, 96, 'b'], [2, 328, 80, 'c']];
+const Frame = ({ title, sub, onSubmit, children }: { title: string; sub: ReactNode; onSubmit: () => void; children: ReactNode }) => <div className="entry"><div className="entry-art" aria-hidden><img src="/icon-claro.svg" width={48} height={48} alt="" /><div className="blocks">{ART.map(([c, y, h, t]) => <i key={`${c}-${y}`} className={t} style={{ left: `${c * 33.8}%`, top: y, height: h }} />)}<b /></div><p>Agenda, recepção e prontuário da clínica no mesmo lugar.</p></div><form onSubmit={(e: FormEvent) => { e.preventDefault(); onSubmit(); }}><Stack><img src="/icon.svg" width={48} height={48} alt="" /><div><Title order={1} fz={30} lh={1.2} lts="-0.02em">{title}</Title><Text c="dimmed" mt={6} component="div">{sub}</Text></div>{children}</Stack></form></div>;
 const LEN = 'Pelo menos 10 caracteres';
 export function Login({ session, done }: { session: Session; done: () => Promise<void> }) {
   const [u, setU] = useState(''), [p, setP] = useState(''), b = useBusy();

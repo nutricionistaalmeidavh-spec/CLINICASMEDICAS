@@ -3,7 +3,7 @@ import { ChevronRight, FileUp, Search, UserPlus, Users } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { api, useData } from '../api';
 import { PatientForm } from '../kit/PatientForm';
-import { Dialog, Empty, ErrorBox, Loaded, Page, cpf, day, go, ok, useApp, useBusy } from '../kit/ui';
+import { Dialog, Empty, ErrorBox, Initials, Loaded, Page, cpf, day, go, ok, useApp, useBusy } from '../kit/ui';
 import type { PatientRow } from '../types';
 export function Patients() {
   const { can } = useApp(), [text, setText] = useState(''), [q, setQ] = useState(''), [limit, setLimit] = useState(30), [off, setOff] = useState(false), [add, setAdd] = useState(false), [imp, setImp] = useState(false);
@@ -11,7 +11,7 @@ export function Patients() {
   const r = useData<{ total: number; items: PatientRow[] }>(() => api.read('/patients/search', { q, limit: Math.min(limit, 100), inactive: off }), [q, limit, off]);
   return <Page title="Pacientes" actions={<>{can('patients:import') && <Button variant="default" leftSection={<FileUp size={17} />} onClick={() => setImp(true)}>Importar</Button>}{can('patients:write') && <Button leftSection={<UserPlus size={18} />} onClick={() => setAdd(true)}>Cadastrar</Button>}</>}>
     <TextInput size="md" aria-label="Buscar paciente" placeholder="Nome, CPF ou telefone" leftSection={<Search size={18} />} value={text} onChange={e => setText(e.target.value)} autoComplete="off" />
-    <Loaded q={r}>{d => d.items.length ? <><div className="card flush">{d.items.map(p => <a className="row" key={p.id} href={`#/pacientes/${p.id}`}><div className="grow"><Text fw={600} className="cut">{p.name}</Text><Text fz="sm" c="dimmed" className="cut">{[p.birthDate && `${p.age} anos`, p.cpf && cpf(p.cpf), p.mobile || p.phone].filter(Boolean).join(' · ') || 'Cadastro incompleto'}</Text></div><ChevronRight size={18} aria-hidden /></a>)}</div>
+    <Loaded q={r}>{d => d.items.length ? <><div className="card flush">{d.items.map(p => <a className="row" key={p.id} href={`#/pacientes/${p.id}`}><Initials name={p.name} /><div className="grow"><Text fw={600} className="cut">{p.name}</Text><Text fz="sm" c="dimmed" className="cut">{[p.birthDate && `${p.age} anos`, p.cpf && cpf(p.cpf), p.mobile || p.phone].filter(Boolean).join(' · ') || 'Cadastro incompleto'}</Text></div><ChevronRight size={18} aria-hidden /></a>)}</div>
       <Group justify="space-between"><Text fz="sm" c="dimmed">{d.total > d.items.length ? `Mostrando ${d.items.length} de ${d.total}. Use a busca para achar os outros.` : `${d.total} ${d.total === 1 ? 'paciente' : 'pacientes'}`}</Text><Group>{d.total > d.items.length && limit < 100 && <Button variant="subtle" onClick={() => setLimit(100)}>Mostrar mais</Button>}<Button variant="subtle" color="gray" onClick={() => setOff(!off)}>{off ? 'Ver ativos' : 'Ver arquivados'}</Button></Group></Group></>
       : <Empty icon={<Users size={36} />} title={q ? 'Nenhum paciente encontrado' : off ? 'Nenhum paciente arquivado' : 'Nenhum paciente ainda'}>{off ? <Button variant="subtle" onClick={() => setOff(false)}>Ver ativos</Button> : !q && 'Cadastre o primeiro ou importe uma planilha.'}</Empty>}</Loaded>
     {add && <PatientForm onClose={() => setAdd(false)} onSaved={p => go(`pacientes/${p.id}`)} />}{imp && <ImportDialog onClose={() => { setImp(false); void r.reload(); }} />}</Page>;

@@ -19,14 +19,21 @@ export const go = (path: string) => { location.hash = `#/${path}`; };
 export const ok = (message: string) => notifications.show({ message, color: 'green', icon: <Check size={18} /> });
 export const fail = (e: unknown) => notifications.show({ title: 'Não foi feito', message: errorText(e), color: 'red', autoClose: 7000, icon: <CircleAlert size={18} /> });
 
-/** Situação sempre com ícone e palavra. A cor é só reforço. */
-export const STATUS: Record<Status, { color: string; icon: typeof Clock }> = {
-  scheduled: { color: 'gray', icon: Clock }, confirmed: { color: 'blue', icon: Check }, arrived: { color: 'yellow', icon: DoorOpen }, called: { color: 'orange', icon: Megaphone },
-  in_service: { color: 'teal', icon: Stethoscope }, done: { color: 'green', icon: CircleCheck }, no_show: { color: 'red', icon: UserX }, cancelled: { color: 'gray', icon: Ban } };
-export function StatusTag({ status }: { status: Status }) { const { boot } = useApp(), s = STATUS[status], I = s.icon; return <Badge color={s.color} variant="light" autoContrast tt="none" fw={600} leftSection={<I size={13} aria-hidden />} style={{ flexShrink: 0 }}>{boot.statuses[status]}</Badge>; }
+/** Minutos desde um horário gravado pelo servidor, e o texto deles. */
+export const since = (t: string | null) => t ? Math.max(0, Math.floor((Date.now() - new Date(t.replace(' ', 'T')).getTime()) / 60_000)) : 0;
+export const span = (m: number) => m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`;
 
-export const Page = ({ title, sub, actions, children }: { title: ReactNode; sub?: ReactNode; actions?: ReactNode; children: ReactNode }) => (
-  <Stack gap="md"><Group justify="space-between" align="flex-end" gap="sm"><div style={{ minWidth: 0 }}><Title order={1} fz={{ base: 22, sm: 26 }}>{title}</Title>{sub && <Text c="dimmed" fz="sm">{sub}</Text>}</div>{actions && <Group gap="xs">{actions}</Group>}</Group>{children}</Stack>);
+/** Situação sempre com ícone e palavra. A cor é só reforço, e é a mesma na agenda, na recepção e na ficha. */
+export const STATUS: Record<Status, { bg: string; fg: string; line: string; icon: typeof Clock }> = {
+  scheduled: { bg: '#fff', fg: '#04524e', line: '#8db5b1', icon: Clock }, confirmed: { bg: '#cfeedf', fg: '#0b3f3b', line: '#a3d6c0', icon: Check },
+  arrived: { bg: '#ffe29a', fg: '#4a3500', line: '#e5c05c', icon: DoorOpen }, called: { bg: '#ffd3a8', fg: '#5a2c00', line: '#eba869', icon: Megaphone },
+  in_service: { bg: '#04716c', fg: '#fff', line: '#04716c', icon: Stethoscope }, done: { bg: '#e9eeec', fg: '#47524f', line: '#cfd9d6', icon: CircleCheck },
+  no_show: { bg: '#fbddd5', fg: '#8a2612', line: '#efb9ab', icon: UserX }, cancelled: { bg: '#fbddd5', fg: '#8a2612', line: '#efb9ab', icon: Ban } };
+export function StatusTag({ status }: { status: Status }) { const { boot } = useApp(), s = STATUS[status], I = s.icon; return <Badge tt="none" fw={600} fz={12} leftSection={<I size={13} aria-hidden />} style={{ flexShrink: 0, background: s.bg, color: s.fg, border: `1px solid ${s.line}` }}>{boot.statuses[status]}</Badge>; }
+export const Initials = ({ name, size = 40 }: { name: string; size?: number }) => { const w = name.replace(/^(dr|dra|sr|sra)\.?\s+/i, '').trim().split(/\s+/), t = (w[0]?.[0] ?? '') + (w.length > 1 ? w[w.length - 1][0] : ''); return <span className="initials" aria-hidden style={{ width: size, height: size, fontSize: Math.round(size * .36) }}>{t.toUpperCase()}</span>; };
+
+export const Page = ({ title, sub, actions, lead, children }: { title: ReactNode; sub?: ReactNode; actions?: ReactNode; lead?: ReactNode; children: ReactNode }) => (
+  <Stack gap="md"><Group justify="space-between" align="flex-end" gap="sm"><Group gap="md" wrap="nowrap" style={{ minWidth: 0 }}>{lead}<div style={{ minWidth: 0 }}><Title order={1} fz={{ base: 24, sm: 30 }} lts="-0.02em" lh={1.2}>{title}</Title>{sub && <Text c="dimmed" fz="sm" mt={2}>{sub}</Text>}</div></Group>{actions && <Group gap="xs">{actions}</Group>}</Group>{children}</Stack>);
 export function Loaded<T>({ q, children }: { q: { data?: T; error?: string; reload: () => void }; children: (d: T) => ReactNode }) {
   if (q.data === undefined) return q.error ? <Alert color="red" title="Não foi possível carregar" icon={<CircleAlert />}>{q.error}<Button mt="sm" size="xs" variant="white" onClick={q.reload}>Tentar de novo</Button></Alert> : <Center p="xl"><Loader aria-label="Carregando" /></Center>;
   return <>{q.error && <Alert color="orange" mb="sm" icon={<CircleAlert />}>{q.error}</Alert>}{children(q.data)}</>;
