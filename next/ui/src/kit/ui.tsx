@@ -46,3 +46,4 @@ export function useBusy() {
 }
 export const ErrorBox = ({ children }: { children: ReactNode }) => children ? <Alert color="red" icon={<CircleAlert size={18} />} role="alert">{children}</Alert> : null;
 export const Dialog = ({ open, onClose, title, size = 'md', children }: { open: boolean; onClose: () => void; title: string; size?: string; children: ReactNode }) => <Modal opened={open} onClose={onClose} title={<Text fw={700} fz="lg">{title}</Text>} size={size} centered closeButtonProps={{ 'aria-label': 'Fechar' }}>{children}</Modal>;
+export const Chips = ({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: [string, string][] }) => <div className="chips" role="group" aria-label={label}>{options.map(([v, l]) => <button key={v} type="button" aria-pressed={v === value} onClick={() => onChange(v)}>{l}</button>)}</div>;

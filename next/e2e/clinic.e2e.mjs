@@ -38,11 +38,11 @@ test('um dia de recepção e atendimento em dois computadores', async t => {
   await pick(desk, /^Profissional/, 'Dra. Ana Demonstração'); await desk.getByLabel(/^Horário/).fill('09:30'); await desk.getByRole('dialog').getByRole('button', { name: 'Marcar', exact: true }).click();
   await desk.getByText('Este horário tem conflito').waitFor(); await shot(desk, 'e2e-conflito'); await desk.getByRole('button', { name: 'Encaixar mesmo assim' }).click(); await desk.getByRole('button', { name: /Otávio.*encaixe/ }).waitFor();
   // Arrasta e desfaz.
-  const card = desk.getByRole('button', { name: /14:00, Rafael/ }); await card.scrollIntoViewIfNeeded(); let box = await card.boundingBox();
+  const card = desk.getByRole('button', { name: /14:00, Rafael/ }); await card.evaluate(el => el.scrollIntoView({ block: 'center' })); let box = await card.boundingBox();
   await desk.mouse.move(box.x + 40, box.y + 10); await desk.mouse.down(); await desk.mouse.move(box.x + 42, box.y + 40, { steps: 4 }); await desk.mouse.move(box.x + 42, box.y + 10 + 60 * 1.55, { steps: 6 }); await shot(desk, 'e2e-arrastando'); await desk.mouse.up();
   await desk.getByRole('button', { name: /15:00, Rafael/ }).waitFor(); await desk.getByRole('button', { name: 'Desfazer' }).click(); await desk.getByRole('button', { name: /14:00, Rafael/ }).waitFor();
   // Série: pergunta o que mudar.
-  const serie = desk.getByRole('button', { name: /10:00, Beatriz/ }); await serie.scrollIntoViewIfNeeded(); box = await serie.boundingBox();
+  const serie = desk.getByRole('button', { name: /10:00, Beatriz/ }); await serie.evaluate(el => el.scrollIntoView({ block: 'center' })); box = await serie.boundingBox();
   await desk.mouse.move(box.x + 40, box.y + 10); await desk.mouse.down(); await desk.mouse.move(box.x + 42, box.y + 40, { steps: 4 }); await desk.mouse.move(box.x + 42, box.y + 10 + 60 * 1.55, { steps: 6 }); await desk.mouse.up();
   await desk.getByRole('dialog').getByText('Este e os próximos').click(); await desk.getByRole('button', { name: 'Remarcar', exact: true }).click(); await desk.getByText('8 atendimentos remarcados').waitFor();
   // Chegada, chamada, atendimento e registro.
@@ -89,5 +89,19 @@ test('importação por planilha e ajustes abrem sem erro', async t => {
   await p.getByText('Data de nascimento inválida').waitFor(); await p.getByRole('button', { name: 'Importar 1' }).click(); await p.getByText('Importada Um').waitFor();
   for (const r of ['clinica', 'equipe', 'usuarios', 'procedimentos', 'salas', 'modelos', 'aparelhos', 'backup', 'auditoria', 'conta']) { await p.goto(`${s.url}/#/ajustes/${r}`); await p.waitForTimeout(250); assert.equal(await p.getByText('Não foi possível carregar').count(), 0, r); assert.equal(await sideways(p), 0, r); }
   await p.goto(`${s.url}/#/ajustes/backup`); await p.locator('input[type=password]').nth(0).fill('senha-do-backup'); await p.locator('input[type=password]').nth(1).fill('senha-do-backup'); await p.getByRole('button', { name: 'Criar backup' }).click(); await p.getByRole('link', { name: 'Baixar' }).waitFor();
+  assert.deepEqual(errors, []);
+});
+
+test('menu recolhe e lembra; vaga desmarcada chama quem está na fila; busca abre a ficha', async t => {
+  const s = await start({ now: clock(realToday()) }), b = await browser(), errors = []; t.after(async () => { await b.close(); await s.app.close(); });
+  const p = await open(b, s.url, { errors }); await p.clock.setFixedTime(realToday()); await login(p, 'recepcao');
+  await p.getByRole('button', { name: 'Recolher menu' }).click(); await p.getByRole('button', { name: 'Abrir menu' }).waitFor(); await p.reload(); await p.getByRole('button', { name: 'Abrir menu' }).waitFor(); await shot(p, 'e2e-recolhido');
+  await p.getByRole('link', { name: 'Agenda' }).first().click(); await p.getByRole('button', { name: /14:00, Rafael/ }).click(); const panel = p.getByRole('region', { name: 'Atendimento escolhido' }); await panel.getByText('Rafael').waitFor();
+  assert.equal(await p.getByRole('region', { name: 'Vaga na agenda' }).count(), 0);
+  await panel.getByRole('button', { name: 'Desmarcar' }).click(); await p.getByLabel('Motivo').fill('Viagem'); await p.getByRole('dialog').getByRole('button', { name: 'Desmarcar' }).click();
+  const gap = p.getByRole('region', { name: 'Vaga na agenda' }); await gap.getByText(/Otávio/).waitFor(); await shot(p, 'e2e-vaga'); await gap.getByRole('button', { name: 'Oferecer a vaga' }).click();
+  await p.getByRole('dialog').getByRole('button', { name: 'Marcar', exact: true }).click(); await p.getByRole('button', { name: /14:00, Otávio/ }).waitFor(); await gap.waitFor({ state: 'detached' });
+  await p.getByRole('group', { name: 'Especialidade' }).getByRole('button', { name: /Fisio/ }).click(); assert.equal(await p.getByRole('button', { name: /14:00, Otávio/ }).count(), 0); await p.getByRole('button', { name: /09:00, Sônia/ }).waitFor();
+  await p.getByRole('link', { name: 'Recepção' }).first().click(); await p.getByLabel('Buscar paciente').fill('beatriz'); await p.getByRole('option', { name: /Beatriz/ }).click(); await p.getByRole('heading', { name: 'Beatriz Ensaio Lima' }).waitFor();
   assert.deepEqual(errors, []);
 });

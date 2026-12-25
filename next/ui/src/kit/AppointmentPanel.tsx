@@ -13,15 +13,16 @@ export const setStatus = (a: Appointment, status: Status, extra = {}) => api.pos
 /** Começa o atendimento e já abre o registro ligado a ele. */
 export async function attend(a: Appointment) { if (['arrived', 'called'].includes(a.status)) await setStatus(a, 'in_service'); const r = await api.post('/records', { appointmentId: a.id }); go(`registro/${r.id}`); }
 
-export function AppointmentPanel({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
+/** `fixed` deixa o painel ao lado da agenda; sem ele, abre por cima. `rev` muda quando a lista recebe versão nova. */
+export function AppointmentPanel({ id, onClose, onChanged, fixed = false, rev = 0 }: { id: string; onClose: () => void; onChanged: () => void; fixed?: boolean; rev?: number }) {
   const { boot, user, can } = useApp(), [a, setA] = useState<Appointment | null>(null), [edit, setEdit] = useState(false), [end, setEnd] = useState<'cancelled' | 'no_show' | null>(null), b = useBusy();
   const load = () => api.get<Appointment>(`/appointments/${id}`).then(setA).catch(e => { fail(e); onClose(); });
   useEffect(() => { void load(); // eslint-disable-next-line
-  }, [id]);
+  }, [id, rev]);
   const act = (s: Status) => b.run(async () => { setA(await setStatus(a!, s)); onChanged(); }, e => { if (e.code === 'STALE') { void load(); onChanged(); } });
   if (!a) return null;
   const today = a.date === boot.today, w = can('agenda:write'), mine = a.professionalId === user.professionalId, live = ['scheduled', 'confirmed', 'arrived'].includes(a.status);
-  return <><Drawer opened={!edit && !end} onClose={onClose} position="right" title={<Text fw={700} fz="lg">{a.patientName}</Text>} closeButtonProps={{ 'aria-label': 'Fechar' }}><Stack>
+  const body = <Stack>
     <Group gap="xs"><StatusTag status={a.status} />{a.overbooked && <Text fz="sm">Encaixe</Text>}{a.seriesId && <Text fz="sm">Faz parte de uma série</Text>}</Group>
     <div><Text fw={600}>{longDay(a.date)}, {a.start} às {a.end}</Text><Text fz="sm">{a.professionalName}{a.roomName ? ` · ${a.roomName}` : ''}</Text><Text fz="sm" c="dimmed">{a.procedureName ?? (a.kind === 'return' ? 'Retorno' : 'Consulta')} · {a.kind === 'return' ? 'sem cobrança' : money(a.priceCents)}{['no_show', 'cancelled'].includes(a.status) ? a.charge ? ' · será cobrado' : ' · não será cobrado' : ''}</Text></div>
     {a.patientPhone && <Text fz="sm">Telefone: <a href={`tel:${a.patientPhone.replace(/[^\d+]/g, '')}`}>{a.patientPhone}</a></Text>}{a.notes && <Text className="card pre" fz="sm">{a.notes}</Text>}{a.cancelReason && <Text fz="sm">Motivo: {a.cancelReason}</Text>}
@@ -32,7 +33,8 @@ export function AppointmentPanel({ id, onClose, onChanged }: { id: string; onClo
     {w && live && <Button variant="default" leftSection={<CalendarClock size={18} />} onClick={() => setEdit(true)}>Remarcar ou alterar</Button>}
     <Button variant="default" leftSection={<ExternalLink size={18} />} onClick={() => go(`pacientes/${a.patientId}`)}>Ficha do paciente</Button>
     {w && live && <Group grow><Button variant="subtle" color="red" onClick={() => setEnd('no_show')} disabled={a.status === 'arrived'}>Faltou</Button><Button variant="subtle" color="red" onClick={() => setEnd('cancelled')}>Desmarcar</Button></Group>}
-  </Stack></Drawer>
+  </Stack>;
+  return <>{fixed ? <section className="glass detail" aria-label="Atendimento escolhido"><Text fz={21} fw={600} lh={1.2}>{a.patientName}</Text>{body}</section> : <Drawer opened={!edit && !end} onClose={onClose} position="right" title={<Text fw={700} fz="lg">{a.patientName}</Text>} closeButtonProps={{ 'aria-label': 'Fechar' }}>{body}</Drawer>}
     {edit && <AppointmentForm edit={a} onClose={() => setEdit(false)} onSaved={x => { setA(x); setEdit(false); onChanged(); }} />}
     {end && <EndDialog a={a} to={end} onClose={() => setEnd(null)} onDone={x => { setA(x); setEnd(null); onChanged(); }} />}</>;
 }

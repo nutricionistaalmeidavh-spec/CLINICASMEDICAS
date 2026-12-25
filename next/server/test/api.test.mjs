@@ -54,6 +54,10 @@ test('compartilhamento: só para quem atende o paciente e nunca psicologia', asy
   assert.ok((await bruno.get(`/api/patients/${p}/timeline`)).body.items.some(i => i.type === 'record'));
   const r = (await bruno.post('/api/records', { patientId: p })).body;
   assert.equal((await bruno.post(`/api/records/${r.id}/finalize`, { revision: 0, data: { evolution: 'segredo da sessão' } })).status, 200);
+  // O resumo ao lado do registro lista títulos, sem conteúdo e sem contar como leitura.
+  const reads = () => s.app.ctx.db.prepare("SELECT COUNT(*) n FROM audit_log WHERE action='RECORDS_READ'").get().n, before = reads();
+  const brief = (await bruno.get(`/api/patients/${p}/timeline?resumo=1`)).body.items.filter(x => x.type === 'record');
+  assert.ok(brief.length && brief.every(x => !('record' in x))); assert.equal(reads(), before);
   const seen = (await ana.get(`/api/patients/${p}/timeline`)).body;
   assert.ok(!JSON.stringify(seen).includes('segredo')); assert.equal(seen.hidden, 1);
   assert.equal((await ana.get(`/api/records/${r.id}`)).status, 403);

@@ -1,5 +1,5 @@
 import { ActionIcon, Alert, Button, Checkbox, Combobox, Group, InputBase, List, NumberInput, SegmentedControl, Select, SimpleGrid, Stack, Text, TextInput, Textarea, useCombobox } from '@mantine/core';
-import { CalendarX, UserPlus, X } from 'lucide-react';
+import { CalendarX, Search, UserPlus, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import type { Appointment, PatientRow } from '../types';
@@ -7,7 +7,7 @@ import { Dialog, ErrorBox, cents, cpf, day, ok, useApp, useBusy } from './ui';
 
 export type Pick = { id: string; name: string } | null;
 /** Busca de paciente com cadastro rápido, para a recepção não sair da marcação. */
-export function PatientPicker({ value, onChange, label = 'Paciente' }: { value: Pick; onChange: (p: Pick) => void; label?: string }) {
+export function PatientPicker({ value, onChange, label = 'Paciente', search = false }: { value: Pick; onChange: (p: Pick) => void; label?: string; search?: boolean }) {
   const { can } = useApp(), [q, setQ] = useState(''), [list, setList] = useState<PatientRow[]>([]), box = useCombobox(), [quick, setQuick] = useState(false), [phone, setPhone] = useState(''), [birth, setBirth] = useState(''), [guard, setGuard] = useState(''), b = useBusy(), turn = useRef(0);
   useEffect(() => { if (value || !q.trim()) return setList([]); const n = ++turn.current, t = setTimeout(() => api.read<{ items: PatientRow[] }>('/patients/search', { q, limit: 8 }).then(r => { if (n === turn.current) { setList(r.items); box.openDropdown(); } }).catch(() => {}), 200); return () => clearTimeout(t); // eslint-disable-next-line
   }, [q, value]);
@@ -16,9 +16,9 @@ export function PatientPicker({ value, onChange, label = 'Paciente' }: { value: 
     {b.error?.includes('responsável') && <TextInput label="Nome do responsável" value={guard} onChange={e => setGuard(e.target.value)} />}<ErrorBox>{b.error}</ErrorBox>
     <Group justify="flex-end"><Button variant="default" onClick={() => setQuick(false)}>Voltar</Button><Button loading={b.busy} disabled={!q.trim()} onClick={() => b.run(async () => { const p = await api.post('/patients', { name: q, mobile: phone, birthDate: birth, guardianName: guard }); onChange({ id: p.id, name: p.name }); setQuick(false); })}>Cadastrar</Button></Group></Stack>;
   return <Combobox store={box} onOptionSubmit={v => { if (v === '+') setQuick(true); else { const p = list.find(x => x.id === v)!; onChange({ id: p.id, name: p.name }); } box.closeDropdown(); }}>
-    <Combobox.Target><InputBase label={label} placeholder="Nome, CPF ou telefone" value={q} onChange={e => setQ(e.currentTarget.value)} onFocus={() => q && box.openDropdown()} onBlur={() => box.closeDropdown()} autoComplete="off" /></Combobox.Target>
+    <Combobox.Target><InputBase {...(search ? { 'aria-label': label, leftSection: <Search size={17} aria-hidden />, radius: 'xl', size: 'md', w: '100%' } : { label })} placeholder="Nome, CPF ou telefone" value={q} onChange={e => setQ(e.currentTarget.value)} onFocus={() => q && box.openDropdown()} onBlur={() => box.closeDropdown()} autoComplete="off" /></Combobox.Target>
     <Combobox.Dropdown hidden={!q.trim()}><Combobox.Options>{list.map(p => <Combobox.Option key={p.id} value={p.id}><Text fw={600} fz="sm">{p.name}</Text><Text fz="xs" c="dimmed">{[p.birthDate && `${day(p.birthDate)} (${p.age} anos)`, p.cpf && cpf(p.cpf), p.mobile || p.phone].filter(Boolean).join(' · ') || 'Cadastro sem outros dados'}</Text></Combobox.Option>)}
-      {can('patients:write') && <Combobox.Option value="+"><Group gap={8}><UserPlus size={16} aria-hidden /><Text fz="sm">Cadastrar “{q.trim()}”</Text></Group></Combobox.Option>}</Combobox.Options></Combobox.Dropdown></Combobox>;
+      {search && !list.length && <Combobox.Empty>Ninguém encontrado</Combobox.Empty>}{!search && can('patients:write') && <Combobox.Option value="+"><Group gap={8}><UserPlus size={16} aria-hidden /><Text fz="sm">Cadastrar “{q.trim()}”</Text></Group></Combobox.Option>}</Combobox.Options></Combobox.Dropdown></Combobox>;
 }
 export interface Draft { patient?: Pick; professionalId?: string; roomId?: string; procedureId?: string; date: string; start?: string; waitlistId?: string; kind?: 'visit' | 'return' }
 type Conflict = { conflicts: { date: string; problems: { message: string }[] }[]; total: number };
