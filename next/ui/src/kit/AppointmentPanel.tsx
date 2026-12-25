@@ -1,8 +1,9 @@
 import { Button, Checkbox, Drawer, Group, Stack, Text, Textarea } from '@mantine/core';
-import { CalendarClock, ExternalLink, FileText } from 'lucide-react';
+import { CalendarClock, ExternalLink, FileText, Wallet } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import type { Appointment, Status } from '../types';
+import { ReceiveDialog } from './Money';
 import { AppointmentForm, Scope } from './AppointmentForm';
 import { Dialog, ErrorBox, StatusTag, fail, go, longDay, money, ok, useApp, useBusy } from './ui';
 
@@ -15,7 +16,7 @@ export async function attend(a: Appointment) { if (['arrived', 'called'].include
 
 /** `fixed` deixa o painel ao lado da agenda; sem ele, abre por cima. `rev` muda quando a lista recebe versão nova. */
 export function AppointmentPanel({ id, onClose, onChanged, fixed = false, rev = 0 }: { id: string; onClose: () => void; onChanged: () => void; fixed?: boolean; rev?: number }) {
-  const { boot, user, can } = useApp(), [a, setA] = useState<Appointment | null>(null), [edit, setEdit] = useState(false), [end, setEnd] = useState<'cancelled' | 'no_show' | null>(null), b = useBusy();
+  const { boot, user, can } = useApp(), [a, setA] = useState<Appointment | null>(null), [edit, setEdit] = useState(false), [end, setEnd] = useState<'cancelled' | 'no_show' | null>(null), [pay, setPay] = useState<string | null>(null), b = useBusy();
   const load = () => api.get<Appointment>(`/appointments/${id}`).then(setA).catch(e => { fail(e); onClose(); });
   useEffect(() => { void load(); // eslint-disable-next-line
   }, [id, rev]);
@@ -31,11 +32,13 @@ export function AppointmentPanel({ id, onClose, onChanged, fixed = false, rev = 
     {w && (NEXT[a.status] ?? []).filter(([s]) => today || !['arrived', 'called'].includes(s)).map(([s, label], i) => <Button key={s} variant={i || mine ? 'light' : 'filled'} loading={b.busy} onClick={() => act(s)}>{label}</Button>)}
     {w && a.status === 'in_service' && !mine && <Button variant="light" loading={b.busy} onClick={() => act('done')}>Concluir atendimento</Button>}
     {w && live && <Button variant="default" leftSection={<CalendarClock size={18} />} onClick={() => setEdit(true)}>Remarcar ou alterar</Button>}
+    {can('cash:use') && a.kind !== 'return' && a.priceCents > 0 && !['no_show', 'cancelled'].includes(a.status) && <Button variant="default" leftSection={<Wallet size={18} />} loading={b.busy} onClick={() => b.run(async () => setPay((await api.post(`/appointments/${a.id}/charge`)).id))}>Receber</Button>}
     <Button variant="default" leftSection={<ExternalLink size={18} />} onClick={() => go(`pacientes/${a.patientId}`)}>Ficha do paciente</Button>
     {w && live && <Group grow><Button variant="subtle" color="red" onClick={() => setEnd('no_show')} disabled={a.status === 'arrived'}>Faltou</Button><Button variant="subtle" color="red" onClick={() => setEnd('cancelled')}>Desmarcar</Button></Group>}
   </Stack>;
-  return <>{fixed ? <section className="glass detail" aria-label="Atendimento escolhido"><Text fz={21} fw={600} lh={1.2}>{a.patientName}</Text>{body}</section> : <Drawer opened={!edit && !end} onClose={onClose} position="right" title={<Text fw={700} fz="lg">{a.patientName}</Text>} closeButtonProps={{ 'aria-label': 'Fechar' }}>{body}</Drawer>}
+  return <>{fixed ? <section className="glass detail" aria-label="Atendimento escolhido"><Text fz={21} fw={600} lh={1.2}>{a.patientName}</Text>{body}</section> : <Drawer opened={!edit && !end && !pay} onClose={onClose} position="right" title={<Text fw={700} fz="lg">{a.patientName}</Text>} closeButtonProps={{ 'aria-label': 'Fechar' }}>{body}</Drawer>}
     {edit && <AppointmentForm edit={a} onClose={() => setEdit(false)} onSaved={x => { setA(x); setEdit(false); onChanged(); }} />}
+    {pay && <ReceiveDialog id={pay} onClose={() => setPay(null)} onChanged={onChanged} />}
     {end && <EndDialog a={a} to={end} onClose={() => setEnd(null)} onDone={x => { setA(x); setEnd(null); onChanged(); }} />}</>;
 }
 function EndDialog({ a, to, onClose, onDone }: { a: Appointment; to: 'cancelled' | 'no_show'; onClose: () => void; onDone: (a: Appointment) => void }) {
