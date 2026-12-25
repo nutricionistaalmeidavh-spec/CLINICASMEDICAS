@@ -37,12 +37,13 @@ export function AppointmentPanel({ id, onClose, onChanged }: { id: string; onClo
     {end && <EndDialog a={a} to={end} onClose={() => setEnd(null)} onDone={x => { setA(x); setEnd(null); onChanged(); }} />}</>;
 }
 function EndDialog({ a, to, onClose, onDone }: { a: Appointment; to: 'cancelled' | 'no_show'; onClose: () => void; onDone: (a: Appointment) => void }) {
-  const [reason, setReason] = useState(''), [scope, setScope] = useState('one'), [charge, setCharge] = useState(false), [rule, setRule] = useState<{ cancelled: boolean; no_show: boolean; noticeHours: number } | null>(null), b = useBusy();
-  useEffect(() => { api.get(`/appointments/${a.id}/absence`).then(r => { setRule(r); setCharge(r[to]); }).catch(() => {}); }, [a.id, to]);
-  const free = a.kind === 'return';
+  const [reason, setReason] = useState(''), [scope, setScope] = useState('one'), [charge, setCharge] = useState(false), [rule, setRule] = useState<{ cancelled: boolean; no_show: boolean; noticeHours: number } | null>(null), [ready, setReady] = useState(false), b = useBusy();
+  useEffect(() => { api.get(`/appointments/${a.id}/absence`).then(r => { setRule(r); setCharge(r[to]); }).catch(() => {}).finally(() => setReady(true)); }, [a.id, to]);
+  // Sem a regra carregada, a tela não opina: quem decide a cobrança é o servidor.
+  const free = a.kind === 'return' || !rule;
   return <Dialog open onClose={onClose} title={to === 'cancelled' ? 'Desmarcar atendimento' : 'Registrar falta'}><form onSubmit={e => { e.preventDefault(); void b.run(async () => { const r = await setStatus(a, to, { reason, scope, ...(free || scope !== 'one' ? {} : { charge }) }); ok(to === 'cancelled' ? r.changed > 1 ? `${r.changed} atendimentos desmarcados` : 'Atendimento desmarcado' : 'Falta registrada'); onDone(r); }); }}><Stack>
     <Text>{a.patientName}, {a.date.split('-').reverse().join('/')} às {a.start}</Text>
     {to === 'cancelled' && a.seriesId && <Scope value={scope} onChange={setScope} />}{to === 'cancelled' && <Textarea label="Motivo" value={reason} onChange={e => setReason(e.target.value)} required maxLength={300} autosize minRows={2} data-autofocus />}
     {!free && scope === 'one' && <Checkbox label={`Cobrar ${money(a.priceCents)} mesmo assim`} checked={charge} onChange={e => setCharge(e.target.checked)} description={rule?.[to] ? to === 'no_show' ? 'Pela regra deste profissional, falta é cobrada.' : `Pela regra deste profissional, desmarcar com menos de ${rule.noticeHours} horas é cobrado.` : 'Pela regra atual, não é cobrado.'} />}
-    <ErrorBox>{b.error}</ErrorBox><Group justify="flex-end"><Button variant="default" onClick={onClose}>Voltar</Button><Button type="submit" color="red" loading={b.busy}>{to === 'cancelled' ? 'Desmarcar' : 'Registrar falta'}</Button></Group></Stack></form></Dialog>;
+    <ErrorBox>{b.error}</ErrorBox><Group justify="flex-end"><Button variant="default" onClick={onClose}>Voltar</Button><Button type="submit" color="red" loading={b.busy || !ready}>{to === 'cancelled' ? 'Desmarcar' : 'Registrar falta'}</Button></Group></Stack></form></Dialog>;
 }

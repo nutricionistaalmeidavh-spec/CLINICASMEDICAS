@@ -14,13 +14,18 @@
   "author": "Plennus",
   "license": "MIT",
   "devDependencies": {
-    "electron": "44.2.0",
+    "electron": "44.13.3",
     "electron-builder": "26.15.3",
     "playwright-core": "^1.55.1"
   },
   "dependencies": {
     "electron-updater": "^6.6.2",
     "sql.js": "^1.10.3"
+  },
+  "overrides": {
+    "electron-updater": {
+      "semver": "7.8.6"
+    }
   },
   "build": {
     "appId": "com.plennus.clinic",

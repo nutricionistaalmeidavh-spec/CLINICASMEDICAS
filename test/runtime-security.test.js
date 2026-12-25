@@ -13,7 +13,7 @@ function numericVersion(value) {
 }
 
 test('runtime security baseline uses supported Electron and electron-builder versions', () => {
-  assert.equal(numericVersion(pkg.devDependencies.electron), '44.2.0');
+  assert.equal(numericVersion(pkg.devDependencies.electron), '44.13.3');
   assert.equal(numericVersion(pkg.devDependencies['electron-builder']), '26.15.3');
 });
 
