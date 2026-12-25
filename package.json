@@ -37,6 +37,11 @@
         "releaseType": "release"
       }
     ],
+    "files": [
+      "**/*",
+      "!next/**",
+      "!e2e/**"
+    ],
     "win": {
       "target": [
         {

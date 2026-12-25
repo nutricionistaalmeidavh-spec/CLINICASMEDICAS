@@ -260,6 +260,10 @@ npm run build
 
 O instalador é gerado em `dist/`.
 
+## Base nova
+
+A próxima versão (React, servidor local e SQLite) está em [`next/`](next/README.md) e ainda não entra no instalador. O andamento está em [docs/ROADMAP.md](docs/ROADMAP.md).
+
 ## Arquitetura resumida
 
 ```text

@@ -26,7 +26,7 @@ async function open(dir) {
 }
 
 test('aplicativo atual: do primeiro acesso ao adendo', { timeout: 180_000 }, async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'plennus-e2e-'));
+  const dir = process.env.E2E_LEGACY_DIR || fs.mkdtempSync(path.join(os.tmpdir(), 'plennus-e2e-'));
   let s = await open(dir);
   try {
     assert.deepEqual(s.dialogs, [], 'a abertura não pode mostrar erro');

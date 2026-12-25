@@ -1,0 +1,23 @@
+export type Role = 'admin' | 'manager' | 'professional' | 'reception';
+export interface User { id: string; username: string; displayName: string; role: Role; professionalId: string | null; mustChange: boolean; enabled: boolean; permissions: string[] }
+export interface Session { paired: boolean; lan: boolean; version: string; needsSetup: boolean; legacyFound: boolean; clinicName: string; roles: Record<Role, string>; professions: Profession[]; demo: boolean; user: User | null }
+export interface Profession { id: string; label: string; council: string }
+export interface Period { start: string; end: string }
+export interface Professional { id: string; name: string; profession: string; professionLabel: string; specialty: string; council: string; registry: string; phone: string; color: string; defaultMinutes: number; defaultPriceCents: number | null; noShowCharges: boolean; payoutBp?: number; hours: Record<string, Period[]>; active: boolean; revision: number }
+export interface Room { id: string; name: string; active: boolean; revision: number }
+export interface Procedure extends Room { minutes: number | null; priceCents: number | null }
+export interface Settings { clinicName: string; cnpj: string; address: string; city: string; phone: string; openTime: string; closeTime: string; slotMinutes: number; returnDays: number; cancelNoticeHours: number; shareRecords: boolean; lanEnabled: boolean; revision: number }
+export interface Field { id: string; label: string; type: 'text' | 'short' | 'number'; rows?: number; group?: string }
+export interface Template { id: string; name: string; version: number; fields: Field[] }
+export type Status = 'scheduled' | 'confirmed' | 'arrived' | 'called' | 'in_service' | 'done' | 'no_show' | 'cancelled';
+export interface Boot { settings: Settings; professionals: Professional[]; rooms: Room[]; procedures: Procedure[]; templates: Template[]; professions: Profession[]; statuses: Record<Status, string>; categories: string[]; today: string }
+export interface Appointment { id: string; seriesId: string | null; patientId: string; patientName: string; patientPhone: string; professionalId: string; professionalName: string; roomId: string | null; roomName: string | null; procedureId: string | null; procedureName: string | null; date: string; start: string; end: string; durationMin: number; status: Status; kind: 'visit' | 'return'; priceCents: number; charge: boolean; overbooked: boolean; arrivedAt: string | null; calledAt: string | null; startedAt: string | null; cancelReason: string | null; notes: string; recordStatus: 'draft' | 'final' | null; revision: number }
+export interface Block { id: string; professionalId: string | null; dateFrom: string; dateTo: string; weekday: number | null; start: number | null; end: number | null; reason: string }
+export interface Wait { id: string; patientId: string; patientName: string; phone: string; professionalId: string | null; professionalName: string | null; procedureId: string | null; procedureName: string | null; preference: string; createdAt: string }
+export interface PatientRow { id: string; name: string; legalName: string; birthDate: string | null; age: number | null; cpf: string; mobile: string; phone: string; active: boolean }
+export interface Clinical { allergies: string; conditions: string; medications: string; bloodType: string }
+export interface Patient extends PatientRow { socialName: string; sex: string; email: string; zip: string; street: string; number: string; district: string; city: string; state: string; howFound: string; notes: string; guardianName: string; guardianCpf: string; guardianRelation: string; guardianPhone: string; payerKind: 'self' | 'guardian' | 'other'; payerName: string; payerCpf: string; revision: number; linked: boolean; pending: string[]; clinical?: Clinical; emergencyUntil?: string }
+export interface Addendum { id: string; author: string; createdAt: string; reason: string; text: string }
+export interface Rec { id: string; patientId: string; professionalId: string; professionalName: string; appointmentId: string | null; template: string; occurredAt: string; data: Record<string, string | number>; status: 'draft' | 'final'; finalizedAt: string | null; revision: number; updatedAt: string; mine: boolean; addenda: Addendum[] }
+export interface TimelineItem { type: 'appointment' | 'record' | 'document' | 'attachment'; id: string; at: string; title: string; professionalName: string; status?: string; record?: Rec; category?: string; size?: number; mime?: string; mine?: boolean }
+export interface Consent { id: string; kind: string; body: string; grantedBy: string; grantedAt: string; revokedAt: string | null; revokedReason: string | null }

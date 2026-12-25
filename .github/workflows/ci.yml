@@ -43,3 +43,26 @@ jobs:
           cache: npm
       - run: npm ci
       - run: xvfb-run -a npm run test:e2e:legacy
+
+  next:
+    # Base nova: regras, servidor, migração e telas, com o sistema antigo gerando os dados da migração.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            next/package-lock.json
+      - run: npm ci
+      - run: npm ci
+        working-directory: next
+      - run: npm test
+        working-directory: next
+      - run: npm run build
+        working-directory: next
+      - run: xvfb-run -a npm run test:e2e
+        working-directory: next
