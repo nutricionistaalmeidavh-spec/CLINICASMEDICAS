@@ -1,6 +1,6 @@
-# Plennus Clinic: base nova (P1 e P2)
+# Plennus Clinic
 
-Substitui a interface antiga aos poucos. Fica fora do instalador atual até ser homologada em clínica.
+O sistema que vai no instalador. O código da raiz é o antigo, mantido para testar a migração.
 
 | Parte | Onde | O que é |
 |---|---|---|
@@ -19,6 +19,16 @@ npm run test:e2e        # telas (com Electron instalado na raiz: xvfb-run -a npm
 npx --prefix .. electron desktop/main.cjs   # janela
 ```
 
+## Instalador
+
+```bash
+npm run dist                       # Windows, edição livre
+node scripts/edition.mjs comercial # antes do dist: teste de 14 dias e licença pela Central
+node demo/shots.mjs                # refaz as imagens de docs/venda
+```
+
+O instalador usa o mesmo identificador e a mesma pasta de dados do antigo, então entra por cima. Publicar é manual, em Actions. Quem já era cliente nunca é cobrado por uma atualização.
+
 ## Segurança
 
 - Registros, adendos, documentos, dados de saúde do cadastro e anexos ficam cifrados (AES-256-GCM). A chave fica fora do banco, protegida pelo Windows.
@@ -31,9 +41,8 @@ npx --prefix .. electron desktop/main.cjs   # janela
 
 ## Migração do sistema antigo
 
-No primeiro acesso, o sistema novo encontra os dados do antigo e oferece trazer. Os originais não são alterados e ganham uma cópia em `next/legacy-original`. O relatório mostra quanto foi achado, quanto veio e o que precisa de atenção. Financeiro, estoque, exames, odontologia e CRM ainda não têm tela aqui: ficam na cópia e entram nos próximos marcos.
+No primeiro acesso, o sistema novo encontra os dados do antigo e oferece trazer. Os originais não são alterados e ganham uma cópia em `next/legacy-original`. O relatório mostra quanto foi achado, quanto veio e o que precisa de atenção. Vem tudo, inclusive financeiro, estoque, exames, odontologia e contatos. Só o histórico de mensagens de WhatsApp fica na cópia.
 
 ## Situação
 
-- Feito e testado no Linux: tudo o que está em P1 e P2 no [roadmap](../docs/ROADMAP.md).
-- Falta homologar: Windows real, celulares reais, clínica real. Falta também o instalador da versão nova.
+O que está feito e o que falta homologar fica no [roadmap](../docs/ROADMAP.md). Privacidade: [LGPD](../docs/LGPD.md). Fichas: [conselhos](../docs/CONSELHOS.md).

@@ -1,8 +1,9 @@
 import { Button, Checkbox, Drawer, Group, Stack, Text, Textarea } from '@mantine/core';
-import { CalendarClock, ExternalLink, FileText, Wallet } from 'lucide-react';
+import { CalendarClock, ExternalLink, FileText, MessageCircle, ShieldPlus, Wallet } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { api } from '../api';
+import { api, useData } from '../api';
 import type { Appointment, Status } from '../types';
+import { GuideForm } from '../screens/Insurance';
 import { ReceiveDialog } from './Money';
 import { AppointmentForm, Scope } from './AppointmentForm';
 import { Dialog, ErrorBox, StatusTag, fail, go, longDay, money, ok, useApp, useBusy } from './ui';
@@ -16,7 +17,7 @@ export async function attend(a: Appointment) { if (['arrived', 'called'].include
 
 /** `fixed` deixa o painel ao lado da agenda; sem ele, abre por cima. `rev` muda quando a lista recebe versão nova. */
 export function AppointmentPanel({ id, onClose, onChanged, fixed = false, rev = 0 }: { id: string; onClose: () => void; onChanged: () => void; fixed?: boolean; rev?: number }) {
-  const { boot, user, can } = useApp(), [a, setA] = useState<Appointment | null>(null), [edit, setEdit] = useState(false), [end, setEnd] = useState<'cancelled' | 'no_show' | null>(null), [pay, setPay] = useState<string | null>(null), b = useBusy();
+  const { boot, user, can } = useApp(), [a, setA] = useState<Appointment | null>(null), [edit, setEdit] = useState(false), [end, setEnd] = useState<'cancelled' | 'no_show' | null>(null), [pay, setPay] = useState<string | null>(null), [guide, setGuide] = useState(false), b = useBusy(), msg = useData<{ ready: boolean; items: { id: string; status: string; error: string; answer: string }[] }>(() => api.get(`/appointments/${id}/messages`), [id, rev]);
   const load = () => api.get<Appointment>(`/appointments/${id}`).then(setA).catch(e => { fail(e); onClose(); });
   useEffect(() => { void load(); // eslint-disable-next-line
   }, [id, rev]);
@@ -33,12 +34,16 @@ export function AppointmentPanel({ id, onClose, onChanged, fixed = false, rev = 
     {w && a.status === 'in_service' && !mine && <Button variant="light" loading={b.busy} onClick={() => act('done')}>Concluir atendimento</Button>}
     {w && live && <Button variant="default" leftSection={<CalendarClock size={18} />} onClick={() => setEdit(true)}>Remarcar ou alterar</Button>}
     {can('cash:use') && a.kind !== 'return' && a.priceCents > 0 && !['no_show', 'cancelled'].includes(a.status) && <Button variant="default" leftSection={<Wallet size={18} />} loading={b.busy} onClick={() => b.run(async () => setPay((await api.post(`/appointments/${a.id}/charge`)).id))}>Receber</Button>}
+    {msg.data?.items[0] && <Text fz="sm">WhatsApp: {msg.data.items[0].answer === 'yes' ? 'o paciente confirmou' : msg.data.items[0].answer === 'no' ? 'o paciente avisou que não vem' : { sending: 'enviando', sent: 'enviado', delivered: 'entregue', read: 'lido', failed: `não enviado. ${msg.data.items[0].error}` }[msg.data.items[0].status]}</Text>}
+    {w && msg.data?.ready && ['scheduled', 'confirmed'].includes(a.status) && (!msg.data.items.length || msg.data.items[0].status === 'failed') && <Button variant="default" leftSection={<MessageCircle size={18} />} loading={b.busy} onClick={() => b.run(async () => { await api.post(`/appointments/${a.id}/confirm-message`); ok('Mensagem enviada'); await msg.reload(); })}>Pedir confirmação</Button>}
+    {can('insurance:use') && a.status === 'done' && a.kind !== 'return' && <Button variant="default" leftSection={<ShieldPlus size={18} />} onClick={() => setGuide(true)}>Fazer guia do convênio</Button>}
     <Button variant="default" leftSection={<ExternalLink size={18} />} onClick={() => go(`pacientes/${a.patientId}`)}>Ficha do paciente</Button>
     {w && live && <Group grow><Button variant="subtle" color="red" onClick={() => setEnd('no_show')} disabled={a.status === 'arrived'}>Faltou</Button><Button variant="subtle" color="red" onClick={() => setEnd('cancelled')}>Desmarcar</Button></Group>}
   </Stack>;
-  return <>{fixed ? <section className="glass detail" aria-label="Atendimento escolhido"><Text fz={21} fw={600} lh={1.2}>{a.patientName}</Text>{body}</section> : <Drawer opened={!edit && !end && !pay} onClose={onClose} position="right" title={<Text fw={700} fz="lg">{a.patientName}</Text>} closeButtonProps={{ 'aria-label': 'Fechar' }}>{body}</Drawer>}
+  return <>{fixed ? <section className="glass detail" aria-label="Atendimento escolhido"><Text fz={21} fw={600} lh={1.2}>{a.patientName}</Text>{body}</section> : <Drawer opened={!edit && !end && !pay && !guide} onClose={onClose} position="right" title={<Text fw={700} fz="lg">{a.patientName}</Text>} closeButtonProps={{ 'aria-label': 'Fechar' }}>{body}</Drawer>}
     {edit && <AppointmentForm edit={a} onClose={() => setEdit(false)} onSaved={x => { setA(x); setEdit(false); onChanged(); }} />}
     {pay && <ReceiveDialog id={pay} onClose={() => setPay(null)} onChanged={onChanged} />}
+    {guide && <GuideForm a={a} onClose={() => setGuide(false)} onSaved={() => { setGuide(false); onChanged(); }} />}
     {end && <EndDialog a={a} to={end} onClose={() => setEnd(null)} onDone={x => { setA(x); setEnd(null); onChanged(); }} />}</>;
 }
 function EndDialog({ a, to, onClose, onDone }: { a: Appointment; to: 'cancelled' | 'no_show'; onClose: () => void; onDone: (a: Appointment) => void }) {

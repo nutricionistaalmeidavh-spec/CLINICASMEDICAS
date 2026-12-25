@@ -47,6 +47,6 @@ export function Reports() {
 }
 export function Alerts() {
   const q = useData<{ count: number; label: string; to: string; tone: string }[]>(() => api.get('/alerts'), [], 60_000);
-  return q.data?.length ? <div className="chips links2">{q.data.map(a => <button key={a.label} type="button" onClick={() => go(a.to)}>{a.tone === 'warn' && <CircleAlert size={15} aria-hidden />}{a.count} {a.count === 1 ? ONE[a.label] ?? a.label : a.label}</button>)}</div> : null;
+  return q.data?.length ? <div className="chips links2">{q.data.map(a => <button key={a.label} type="button" onClick={() => go(a.to)}>{a.tone === 'warn' && <CircleAlert size={15} aria-hidden />}{/^backup/.test(a.label) ? a.label[0].toUpperCase() + a.label.slice(1) : a.count} {/^backup/.test(a.label) ? '' : a.count === 1 ? ONE[a.label] ?? a.label : a.label}</button>)}</div> : null;
 }
-const ONE: Record<string, string> = { 'cobranças atrasadas': 'cobrança atrasada', 'contas para pagar até 3 dias': 'conta para pagar até 3 dias', 'itens de estoque para conferir': 'item de estoque para conferir', 'pacientes para contatar': 'paciente para contatar', 'exames para revisar': 'exame para revisar' };
+const ONE: Record<string, string> = { 'cobranças atrasadas': 'cobrança atrasada', 'contas para pagar até 3 dias': 'conta para pagar até 3 dias', 'itens de estoque para conferir': 'item de estoque para conferir', 'pacientes para contatar': 'paciente para contatar', 'exames para revisar': 'exame para revisar', 'pedidos de horário pela internet': 'pedido de horário pela internet', 'pacientes avisaram que não vêm': 'paciente avisou que não vem', 'guias de convênio para enviar': 'guia de convênio para enviar' };

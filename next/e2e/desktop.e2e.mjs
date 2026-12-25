@@ -4,13 +4,16 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 import { _electron } from 'playwright-core';
 import { shot } from './helpers.mjs';
 import { tmp } from '../server/test/helpers.mjs';
 const require = createRequire(new URL('../../package.json', import.meta.url));
-let electron; try { electron = require('electron'); } catch { /* instalado só na raiz */ }
+// DESKTOP_EXE testa o programa instalado de verdade (Windows). DESKTOP_APP testa o pacote app.asar com o Electron da raiz.
+const exe = process.env.DESKTOP_EXE; let electron = exe; try { electron ??= require('electron'); } catch { /* instalado só na raiz */ }
+const file = f => fileURLToPath(new URL(f, import.meta.url)), args = exe ? [] : ['--no-sandbox', '-r', file('../../e2e/legacy-pre.cjs'), process.env.DESKTOP_APP ?? file('../desktop/main.cjs')];
 test('janela: primeiro acesso, chave protegida pelo sistema e dados de volta ao reabrir', { skip: !electron && 'Electron não instalado' }, async t => {
-  const dir = tmp(), launch = () => _electron.launch({ executablePath: electron, args: ['--no-sandbox', '-r', new URL('../../e2e/legacy-pre.cjs', import.meta.url).pathname, new URL('../desktop/main.cjs', import.meta.url).pathname], env: { ...process.env, PLENNUS_USER_DATA: dir } });
+  const dir = tmp(), launch = () => _electron.launch({ executablePath: electron, args, env: { ...process.env, PLENNUS_USER_DATA: dir } });
   let app = await launch(); t.after(() => app.close().catch(() => {}));
   let p = await app.firstWindow(); p.setDefaultTimeout(15_000);
   await p.getByLabel('Nome da clínica').fill('Clínica na Janela'); await p.getByLabel('Seu nome').fill('Dona'); await p.getByLabel('Usuário').fill('dona');

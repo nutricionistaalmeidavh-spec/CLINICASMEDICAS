@@ -1,9 +1,9 @@
 {
   "name": "plennus-clinic-next",
-  "version": "2.0.0-alpha.1",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
-  "description": "Nova base do Plennus Clinic: servidor local, SQLite e interface React",
+  "description": "Sistema de gestão para clínicas e consultórios",
   "license": "MIT",
   "engines": {
     "node": ">=22.16"
@@ -15,7 +15,10 @@
     "build": "tsc -p ui/tsconfig.json && vite build --config ui/vite.config.ts",
     "test": "node --disable-warning=ExperimentalWarning --test server/test/*.test.mjs",
     "test:e2e": "node --disable-warning=ExperimentalWarning --test --test-concurrency=1 e2e/*.e2e.mjs",
-    "desktop": "electron desktop/main.cjs"
+    "desktop": "electron desktop/main.cjs",
+    "edition": "node scripts/edition.mjs",
+    "pack": "npm run build && electron-builder --dir --publish never",
+    "dist": "npm run build && electron-builder --win --publish never"
   },
   "dependencies": {
     "@fontsource-variable/work-sans": "^5.3.1",
@@ -57,6 +60,56 @@
     "minimatch@^10.2.5": "11.0.23",
     "@electron/universal": {
       "minimatch": "11.0.23"
+    }
+  },
+  "main": "desktop/main.cjs",
+  "author": "ArtiSys",
+  "productName": "Plennus Clinic",
+  "build": {
+    "appId": "com.plennus.clinic",
+    "productName": "Plennus Clinic",
+    "artifactName": "Plennus-Clinic-Setup-${version}.${ext}",
+    "electronVersion": "44.13.3",
+    "directories": {
+      "output": "dist"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "nutricionistaalmeidavh-spec",
+        "repo": "CLINICASMEDICAS",
+        "releaseType": "release"
+      }
+    ],
+    "files": [
+      "desktop/**",
+      "server/**",
+      "domain/**",
+      "ui/dist/**",
+      "edition-manifest.json",
+      "package.json",
+      "!server/test/**"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "desktop/icon.ico"
+    },
+    "linux": {
+      "target": "dir"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "deleteAppDataOnUninstall": false
     }
   }
 }

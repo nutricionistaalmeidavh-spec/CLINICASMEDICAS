@@ -5,6 +5,8 @@ import { api, useData } from '../api';
 import { AppointmentForm } from '../kit/AppointmentForm';
 import { Exams, Teeth } from '../kit/Health';
 import { PatientMoney } from '../kit/PatientMoney';
+import { PatientInsurance } from './Insurance';
+import { SignDialog } from '../kit/Sign';
 import { PatientForm } from '../kit/PatientForm';
 import { RecordBody } from '../kit/RecordBody';
 import { Dialog, Empty, ErrorBox, Initials, Loaded, Page, StatusTag, cpf, day, dayTime, go, ok, useApp, useBusy } from '../kit/ui';
@@ -21,7 +23,7 @@ export function PatientScreen({ id }: { id: string }) {
     {p.emergencyUntil && <Alert color="orange" icon={<ShieldAlert />}>Acesso emergencial aberto até {new Date(p.emergencyUntil).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}. Os profissionais deste paciente foram avisados.</Alert>}
     {c?.allergies && <div className="danger" role="note"><b>Alergias:</b> {c.allergies}</div>}
     {p.pending.length > 0 && can('patients:write') && <Alert color="yellow" icon={<CircleAlert size={18} />} py="xs">{p.pending.join('. ')}. <Button variant="transparent" size="compact-sm" onClick={() => setDlg('edit')}>Completar</Button></Alert>}
-    <div className="trio"><aside className="aside left" aria-label="Cadastro do paciente"><section className="glass"><Title order={2} fz={17}>Contato e pagamento</Title><Info rows={[['Celular', p.mobile || p.phone], ['E-mail', p.email], ['CPF', cpf(p.cpf)], ['Responsável', [p.guardianName, p.guardianRelation].filter(Boolean).join(', ')], ['Quem paga', p.payerKind === 'self' ? 'O próprio paciente' : p.payerKind === 'guardian' ? p.guardianName || 'O responsável' : p.payerName], ['Como conheceu', p.howFound]]} /></section></aside>
+    <div className="trio"><aside className="aside left" aria-label="Cadastro do paciente"><section className="glass"><Title order={2} fz={17}>Contato e pagamento</Title><Info rows={[['Celular', p.mobile || p.phone], ['E-mail', p.email], ['CPF', cpf(p.cpf)], ['Responsável', [p.guardianName, p.guardianRelation].filter(Boolean).join(', ')], ['Quem paga', p.payerKind === 'self' ? 'O próprio paciente' : p.payerKind === 'guardian' ? p.guardianName || 'O responsável' : p.payerName], ['Como conheceu', p.howFound]]} /></section><PatientInsurance patientId={id} edit={can('patients:write')} /></aside>
       <Tabs className="card pad" defaultValue="tempo" keepMounted={false}><Tabs.List mb="md" className="slide"><Tabs.Tab value="tempo">Linha do tempo</Tabs.Tab>{can('records:read') && <Tabs.Tab value="exames">Exames e medidas</Tabs.Tab>}{myJob === 'odontologia' && <Tabs.Tab value="dentes">Odontograma</Tabs.Tab>}{can('quotes:read') && <Tabs.Tab value="dinheiro">Pagamentos</Tabs.Tab>}<Tabs.Tab value="dados">Cadastro</Tabs.Tab><Tabs.Tab value="termos">Consentimentos</Tabs.Tab></Tabs.List>
       <Tabs.Panel value="tempo"><Loaded q={tl}>{d => <Stack>{d.hidden > 0 && <Text fz="sm" c="dimmed">{d.hidden === 1 ? 'Há 1 item' : `Há ${d.hidden} itens`} de outros profissionais que você não pode ler.</Text>}{d.items.length ? <div className="card flush">{d.items.map(i => <Item key={i.type + i.id} i={i} reload={tl.reload} />)}</div> : <Empty icon={<CalendarDays size={34} />} title="Nenhum atendimento ainda" />}</Stack>}</Loaded></Tabs.Panel>
       <Tabs.Panel value="exames"><Exams patientId={id} /></Tabs.Panel><Tabs.Panel value="dentes"><Teeth patient={{ id, name: p.socialName || p.name }} age={p.age} /></Tabs.Panel><Tabs.Panel value="dinheiro"><PatientMoney patient={{ id, name: p.socialName || p.name }} /></Tabs.Panel>
@@ -34,15 +36,16 @@ export function PatientScreen({ id }: { id: string }) {
 }
 const Info = ({ rows }: { rows: [string, string][] }) => <Stack gap={8}>{rows.filter(r => r[1]).map(([k, v]) => <div key={k}><Text fz="xs" c="dimmed">{k}</Text><Text className="pre">{v}</Text></div>)}</Stack>;
 function Item({ i, reload }: { i: TimelineItem; reload: () => void }) {
-  const [open, setOpen] = useState(false), [hide, setHide] = useState(false), [reason, setReason] = useState(''), b = useBusy(), I = ICON[i.type];
+  const [open, setOpen] = useState(false), [hide, setHide] = useState(false), [reason, setReason] = useState(''), [sign, setSign] = useState(false), { user } = useApp(), b = useBusy(), I = ICON[i.type];
   const link = (href: string, label: string) => <Button component="a" href={href} target="_blank" rel="noreferrer" size="xs" variant="light">{label}</Button>;
   let side: ReactNode = null;
   if (i.type === 'appointment') side = <StatusTag status={i.status as Status} />;
-  if (i.type === 'document') side = link(`/api/documents/${i.id}/pdf`, 'Abrir PDF');
+  if (i.type === 'document') side = <Group gap={4} wrap="nowrap">{link(`/api/documents/${i.id}/pdf`, 'Abrir PDF')}{i.mine && user.professionalId && <Button size="xs" variant="subtle" onClick={() => setSign(true)}>Assinar</Button>}</Group>;
   if (i.type === 'attachment') side = <Group gap={4} wrap="nowrap">{link(`/api/attachments/${i.id}/file`, 'Abrir')}{i.mine && <Button size="xs" variant="subtle" color="red" onClick={() => setHide(true)}>Retirar</Button>}</Group>;
   if (i.type === 'record') side = i.status === 'draft' ? <Button size="xs" onClick={() => go(`registro/${i.id}`)}>Continuar</Button> : <Button size="xs" variant="light" onClick={() => setOpen(!open)} aria-expanded={open}>{open ? 'Fechar' : 'Ler'}</Button>;
   return <div className="row" style={{ alignItems: 'flex-start', flexWrap: 'wrap' }}><I size={19} aria-hidden style={{ marginTop: 3, flexShrink: 0 }} /><div className="grow"><Text fw={600} style={{ overflowWrap: 'anywhere' }}>{i.title}{i.status === 'draft' && ' (rascunho)'}</Text><Text fz="sm" c="dimmed">{dayTime(i.at)} · {i.professionalName}{i.category ? ` · ${i.category}` : ''}</Text></div>{side}
     {open && i.record && <div style={{ flexBasis: '100%', paddingLeft: 31 }}><RecordBody r={i.record} /><Button mt="sm" size="xs" variant="default" onClick={() => go(`registro/${i.id}`)}>{i.record.mine ? 'Abrir ou escrever adendo' : 'Abrir'}</Button></div>}
+    {sign && <SignDialog url={`/documents/${i.id}/sign`} onClose={() => setSign(false)} onSaved={() => { setSign(false); reload(); }} />}
     {hide && <Dialog open onClose={() => setHide(false)} title="Retirar anexo"><Stack><Text fz="sm">O arquivo sai da ficha, mas continua guardado, porque o prontuário tem prazo de guarda por lei.</Text><TextInput label="Motivo" value={reason} onChange={e => setReason(e.target.value)} required maxLength={300} /><ErrorBox>{b.error}</ErrorBox><Group justify="flex-end"><Button variant="default" onClick={() => setHide(false)}>Voltar</Button><Button color="red" disabled={!reason.trim()} loading={b.busy} onClick={() => b.run(async () => { await api.post(`/attachments/${i.id}/hide`, { reason }); setHide(false); reload(); })}>Retirar</Button></Group></Stack></Dialog>}</div>;
 }
 function ClinicalCard({ p, c, edit, onSaved }: { p: Patient; c: Clinical; edit: boolean; onSaved: () => void }) {

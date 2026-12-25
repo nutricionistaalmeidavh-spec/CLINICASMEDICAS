@@ -10,10 +10,10 @@ const ART: [number, number, number, string][] = [[0, 0, 96, 'a'], [0, 112, 150, 
 const Frame = ({ title, sub, onSubmit, children }: { title: string; sub: ReactNode; onSubmit: () => void; children: ReactNode }) => <div className="entry"><div className="entry-art" aria-hidden><img src="/icon-claro.svg" width={48} height={48} alt="" /><div className="blocks">{ART.map(([c, y, h, t]) => <i key={`${c}-${y}`} className={t} style={{ left: `${c * 33.8}%`, top: y, height: h }} />)}<b /></div><p>Agenda, recepção e prontuário da clínica no mesmo lugar.</p></div><form onSubmit={(e: FormEvent) => { e.preventDefault(); onSubmit(); }}><Stack><img src="/icon.svg" width={48} height={48} alt="" /><div><Title order={1} fz={30} lh={1.2} lts="-0.02em">{title}</Title><Text c="dimmed" mt={6} component="div">{sub}</Text></div>{children}</Stack></form></div>;
 const LEN = 'Pelo menos 10 caracteres';
 export function Login({ session, done }: { session: Session; done: () => Promise<void> }) {
-  const [u, setU] = useState(''), [p, setP] = useState(''), b = useBusy();
-  return <Frame title={session.clinicName || 'Plennus Clinic'} sub="Entre com seu usuário." onSubmit={() => b.run(async () => { await api.read('/login', { username: u, password: p }); await done(); })}>
-    {session.demo && <Alert color="blue">Demonstração com dados fictícios. Usuários: admin, recepcao, ana e bruno. Senha: demonstracao</Alert>}
-    <TextInput label="Usuário" value={u} onChange={e => setU(e.target.value)} autoComplete="username" autoCapitalize="none" autoFocus required /><PasswordInput label="Senha" value={p} onChange={e => setP(e.target.value)} autoComplete="current-password" required />
+  const [u, setU] = useState(''), [p, setP] = useState(''), [c, setC] = useState(''), b = useBusy();
+  return <Frame title={session.clinicName || 'Plennus Clinic'} sub="Entre com seu usuário." onSubmit={() => b.run(async () => { await api.read('/login', { username: u, password: p, code: c }); await done(); })}>
+    {session.demo && <Alert color="blue">Demonstração com dados fictícios. Usuários: admin, gestao, recepcao, ana, bruno, clara e edson. Senha: demonstracao</Alert>}
+    <TextInput label="Usuário" value={u} onChange={e => setU(e.target.value)} autoComplete="username" autoCapitalize="none" autoFocus required /><PasswordInput label="Senha" value={p} onChange={e => setP(e.target.value)} autoComplete="current-password" required />{session.remote && <TextInput label="Código do aplicativo autenticador" inputMode="numeric" autoComplete="one-time-code" value={c} onChange={e => setC(e.target.value)} required maxLength={7} />}
     <ErrorBox>{b.error}</ErrorBox><Button type="submit" size="md" loading={b.busy}>Entrar</Button></Frame>;
 }
 export function NewPassword({ done }: { done: () => Promise<void> }) {

@@ -62,6 +62,8 @@ jobs:
       - run: node node_modules/electron/install.js
       - run: npm ci
         working-directory: next
+      - run: npm audit --audit-level=moderate
+        working-directory: next
       - run: npm test
         working-directory: next
       - run: npm run build

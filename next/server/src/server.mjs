@@ -54,7 +54,7 @@ export async function createApp({ dataDir, now = () => new Date(), protector, le
   const auth = createAuth(db, now, vault), pairing = createPairing(db, now), limit = online.createLimiter(now);
   const license = createLicense({ db, vault, now, dataDir, edition, fetchImpl, grandfathered: () => Boolean(importReport(db)) || Boolean(legacy && findLegacy(legacy.dir)) });
   if (restored) audit(base, 'BACKUP_RESTORED', 'backup', null, { previous: restored });
-  let local, lan = null, lanError = null, remote = null, remoteError = null, remotePort = 4871, origin, timer, importing = false;
+  let local, lan = null, lanError = null, remote = null, remoteError = null, remotePort = 4871, origin, timer, first, importing = false;
   // Sem licença, continua dando para ler, guardar, terminar rascunho e fechar o caixa aberto.
   const FREE = /^\/api\/(charges\/search|patients\/search|documents\/preview|backups.*|auto-backup.*|lan.*|devices.*|license.*|update.*|totp.*|notices.*|cash\/close|records\/[0-9a-f-]{36}(\/finalize)?|patients\/[0-9a-f-]{36}\/emergency)$/;
 
@@ -383,7 +383,8 @@ export async function createApp({ dataDir, now = () => new Date(), protector, le
   });
 
   /** De meia em meia hora: backup automático, confirmação por WhatsApp e licença. Um erro não impede os outros. */
-  const tick = async () => { if (!auth.configured()) return; for (const f of [() => auto.runAuto(base), () => wa.autoConfirm(base, fetchImpl), () => license.refresh()]) await f().catch(e => console.error('Tarefa automática:', e.message)); };
+  let running = null;
+  const tick = () => running ??= round().finally(() => { running = null; }), round = async () => { if (!auth.configured()) return; for (const f of [() => auto.runAuto(base), () => wa.autoConfirm(base, fetchImpl), () => license.refresh()]) await f().catch(e => console.error('Tarefa automática:', e.message)); };
   return {
     ctx: base, auth, pairing, lanStatus, license, remoteStatus, tick: () => tick(),
     async listen({ port = 0, lanPort = 8443, remotePort: rp = 4871 } = {}) {
@@ -392,10 +393,10 @@ export async function createApp({ dataDir, now = () => new Date(), protector, le
       await new Promise((ok, no) => { local.once('error', no); local.listen(port, '127.0.0.1', ok); });
       origin = `http://127.0.0.1:${local.address().port}`;
       const daily = () => { try { if (auth.configured()) dailySnapshot(base); } catch (e) { console.error('Cópia diária falhou:', e.message); } };
-      daily(); timer = setInterval(() => { daily(); void tick(); }, 1800_000); timer.unref(); setTimeout(() => void tick(), 20_000).unref();
+      daily(); timer = setInterval(() => { daily(); void tick(); }, 1800_000); timer.unref(); first = setTimeout(() => void tick(), 20_000); first.unref();
       await syncLan(lanPort); await syncRemote();
       return origin;
     },
-    async close() { clearInterval(timer); for (const s of [lan, remote, local]) if (s) { s.closeAllConnections(); await new Promise(r => s.close(r)); } db.close(); },
+    async close() { clearInterval(timer); clearTimeout(first); await running; for (const s of [lan, remote, local]) if (s) { s.closeAllConnections(); await new Promise(r => s.close(r)); } db.close(); },
   };
 }

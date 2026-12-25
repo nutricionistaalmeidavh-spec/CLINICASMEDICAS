@@ -116,7 +116,7 @@ export function timeline(ctx, patientId, { brief = false } = {}) {
     }
     if (others.length) audit(ctx, 'RECORDS_READ', 'patient', patientId, { records: others.length, emergency: Boolean(emergencyOpen(ctx, patientId)) });
     for (const d of db.prepare('SELECT d.id,d.title,d.issued_at,d.professional_id,pr.name AS pr_name,pr.profession AS pr_profession FROM document d JOIN professional pr ON pr.id=d.professional_id WHERE d.patient_id=?').all(patientId))
-      if (can(d)) items.push({ type: 'document', id: d.id, at: d.issued_at, title: d.title, professionalName: d.pr_name }); else hidden += 1;
+      if (can(d)) items.push({ type: 'document', id: d.id, at: d.issued_at, title: d.title, professionalName: d.pr_name, mine: d.professional_id === ctx.user.professionalId }); else hidden += 1;
     for (const f of db.prepare('SELECT f.*,pr.name AS pr_name,pr.profession AS pr_profession FROM attachment f JOIN professional pr ON pr.id=f.professional_id WHERE f.patient_id=? AND f.hidden_at IS NULL').all(patientId))
       if (can(f)) items.push({ type: 'attachment', id: f.id, at: f.created_at, title: ctx.vault.open(f.name_sealed, `attachment:${f.id}`), category: f.category, size: f.size, mime: f.mime, professionalName: f.pr_name, mine: f.professional_id === ctx.user.professionalId }); else hidden += 1;
   }

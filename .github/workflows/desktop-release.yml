@@ -9,17 +9,13 @@ on:
         description: Publicar a versão para os clientes (sem marcar, só gera o instalador)
         type: boolean
         default: false
+      comercial:
+        description: Edição comercial, com teste de 14 dias e licença. Só marque depois de cadastrar o produto CLINICA na Central
+        type: boolean
+        default: false
   pull_request:
     paths:
-      - 'main.js'
-      - 'updater-main.js'
-      - 'preload.js'
-      - 'index.html'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'js/**'
-      - 'css/**'
-      - 'assets/**'
+      - 'next/**'
       - '.github/workflows/desktop-release.yml'
 
 permissions:
@@ -28,78 +24,84 @@ permissions:
 jobs:
   release-windows:
     runs-on: windows-latest
-    timeout-minutes: 35
+    timeout-minutes: 45
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      GH_TOKEN: ${{ github.token }}
+    defaults:
+      run:
+        working-directory: next
+        shell: pwsh
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Validate syntax
-        run: npm run lint
-
-      - name: Run automated tests
+          cache-dependency-path: |
+            package-lock.json
+            next/package-lock.json
+      # A raiz guarda o sistema antigo, que os testes de migração usam.
+      - run: npm ci
+        working-directory: .
+      - run: npm ci
+      - name: Testes no Windows
         run: npm test
 
-      - name: Resolve automatic release version
-        shell: pwsh
+      - name: Versão e edição
         run: |
-          $base = (Get-Content package.json | ConvertFrom-Json).version
-          $parts = $base.Split('.')
-          if ($parts.Length -lt 2) { throw "Invalid base version: $base" }
+          $parts = (Get-Content package.json | ConvertFrom-Json).version.Split('.')
           $version = "$($parts[0]).$($parts[1]).${{ github.run_number }}"
           npm version $version --no-git-tag-version --allow-same-version
           "DESKTOP_VERSION=$version" >> $env:GITHUB_ENV
+          node scripts/edition.mjs ${{ inputs.comercial && 'comercial' || 'livre' }}
 
-      - name: Build Windows installer
-        run: npm run build
+      - name: Gerar o instalador
+        run: npm run dist
 
-      - name: Verify updater artifacts
-        shell: pwsh
+      - name: Conferir os arquivos da atualização
         run: |
-          $release = "dist"
-          $required = @(
-            "$release/Plennus-Clinic-Setup-$env:DESKTOP_VERSION.exe",
-            "$release/Plennus-Clinic-Setup-$env:DESKTOP_VERSION.exe.blockmap",
-            "$release/latest.yml"
-          )
-          foreach ($file in $required) {
-            if (-not (Test-Path $file)) { throw "Updater artifact missing: $file" }
+          foreach ($file in @("dist/Plennus-Clinic-Setup-$env:DESKTOP_VERSION.exe", "dist/Plennus-Clinic-Setup-$env:DESKTOP_VERSION.exe.blockmap", "dist/latest.yml")) {
+            if (-not (Test-Path $file)) { throw "Faltou: $file" }
           }
 
-      - name: Upload validated installer artifacts
-        uses: actions/upload-artifact@v4
+      - name: Instalar por cima da última versão publicada
+        # Mesmo identificador, mesma pasta de dados: o novo tem que substituir o antigo sem tocar nos arquivos do cliente.
+        run: |
+          New-Item -ItemType Directory anterior -Force | Out-Null
+          gh release download --repo ${{ github.repository }} --pattern "Plennus-Clinic-Setup-*.exe" --dir anterior
+          $old = (Get-ChildItem anterior/*.exe)[0].FullName
+          $dir = "$env:LOCALAPPDATA\Programs\plennus-teste"
+          Start-Process $old -ArgumentList '/S', '/currentuser', "/D=$dir" -Wait
+          if (-not (Test-Path "$dir\Plennus Clinic.exe")) { throw 'A versão anterior não instalou' }
+          $data = "$env:APPDATA\plennus-clinic"; New-Item -ItemType Directory $data -Force | Out-Null
+          Set-Content "$data\dado-do-cliente.txt" 'intacto'
+          Start-Process (Resolve-Path "dist/Plennus-Clinic-Setup-$env:DESKTOP_VERSION.exe") -ArgumentList '/S', '/currentuser', "/D=$dir" -Wait
+          if ((Get-Content "$data\dado-do-cliente.txt") -ne 'intacto') { throw 'A pasta de dados foi alterada' }
+          $v = (Get-Item "$dir\Plennus Clinic.exe").VersionInfo.ProductVersion
+          if (-not $v.StartsWith($env:DESKTOP_VERSION)) { throw "Ficou a versão $v" }
+          $n = @(Get-ChildItem HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall | Get-ItemProperty | Where-Object { $_.DisplayName -like 'Plennus Clinic*' }).Count
+          if ($n -ne 1) { throw "Há $n instalações registradas, devia haver uma" }
+          "INSTALLED=$dir\Plennus Clinic.exe" >> $env:GITHUB_ENV
+
+      - name: Usar o programa instalado
+        run: node --disable-warning=ExperimentalWarning --test e2e/desktop.e2e.mjs
+        env:
+          DESKTOP_EXE: ${{ env.INSTALLED }}
+
+      - uses: actions/upload-artifact@v4
         with:
           name: Plennus-Clinic-${{ env.DESKTOP_VERSION }}-Windows
           path: |
-            dist/Plennus-Clinic-Setup-${{ env.DESKTOP_VERSION }}.exe
-            dist/Plennus-Clinic-Setup-${{ env.DESKTOP_VERSION }}.exe.blockmap
-            dist/latest.yml
+            next/dist/Plennus-Clinic-Setup-${{ env.DESKTOP_VERSION }}.exe
+            next/dist/Plennus-Clinic-Setup-${{ env.DESKTOP_VERSION }}.exe.blockmap
+            next/dist/latest.yml
           if-no-files-found: error
           retention-days: 90
 
-      - name: Publish GitHub Release
+      - name: Publicar para os clientes
         if: github.event_name == 'workflow_dispatch' && inputs.publicar && github.ref == 'refs/heads/main'
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           $tag = "plennus-clinic-v$env:DESKTOP_VERSION"
-          $assets = @(
-            "dist/Plennus-Clinic-Setup-$env:DESKTOP_VERSION.exe",
-            "dist/Plennus-Clinic-Setup-$env:DESKTOP_VERSION.exe.blockmap",
-            "dist/latest.yml"
-          )
-          gh release view $tag --repo "${{ github.repository }}" *> $null
-          if ($LASTEXITCODE -ne 0) {
-            gh release create $tag $assets --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "Plennus Clinic v$env:DESKTOP_VERSION" --notes "Instalador Windows e metadados de atualização automática validados pelo CI."
-          } else {
-            gh release upload $tag $assets --repo "${{ github.repository }}" --clobber
-          }
+          $assets = @("dist/Plennus-Clinic-Setup-$env:DESKTOP_VERSION.exe", "dist/Plennus-Clinic-Setup-$env:DESKTOP_VERSION.exe.blockmap", "dist/latest.yml")
+          gh release create $tag $assets --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "Plennus Clinic $env:DESKTOP_VERSION" --notes "Instalador do Windows. Quem já usa recebe o aviso dentro do sistema e escolhe quando instalar."

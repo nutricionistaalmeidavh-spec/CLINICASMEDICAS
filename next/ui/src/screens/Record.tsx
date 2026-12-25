@@ -3,6 +3,7 @@ import { ArrowLeft, CloudCheck, CloudOff, Lock, Printer } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { bmi } from '../../../domain/record-templates.mjs';
 import { ApiError, api, errorText, useData } from '../api';
+import { SignDialog } from '../kit/Sign';
 import { FieldInput } from '../kit/Fields';
 import { RecordBody } from '../kit/RecordBody';
 import { Dialog, ErrorBox, Loaded, Page, day, dayTime, go, ok, since, span, useApp, useBusy } from '../kit/ui';
@@ -51,8 +52,9 @@ function Clock({ r }: { r: Rec }) {
   return <section className="now clock" aria-label="Tempo e próximo paciente">{live && <div><Text fz="sm">Tempo de atendimento</Text><Text fz={34} fw={600} lh={1.15} lts="-0.02em">{span(since(now.startedAt))}</Text></div>}<div><Text fz="sm">Próximo paciente</Text>{next ? <><Text fw={600}>{next.patientName}</Text><Text fz="sm">{next.start}{['arrived', 'called'].includes(next.status) ? ', já chegou' : ''}</Text></> : <Text fw={600}>Ninguém mais hoje</Text>}</div></section>;
 }
 function Final({ r, p, reload }: { r: Rec; p: Patient; reload: () => Promise<void> }) {
-  const { boot } = useApp(), [add, setAdd] = useState(false), [v, set] = useState({ reason: '', text: '' }), b = useBusy();
-  return <Page title={p.socialName || p.name} sub={`${boot.templates.find(x => x.id === r.template)?.name} · ${dayTime(r.occurredAt)} · ${r.professionalName}`} actions={<><Back p={p} /><Button component="a" href={`/api/records/${r.id}/pdf`} target="_blank" rel="noreferrer" variant="default" leftSection={<Printer size={16} />}>PDF</Button>{r.mine && <Button onClick={() => setAdd(true)}>Escrever adendo</Button>}</>}>
+  const { boot, user } = useApp(), [sign, setSign] = useState(false), [add, setAdd] = useState(false), [v, set] = useState({ reason: '', text: '' }), b = useBusy();
+  return <Page title={p.socialName || p.name} sub={`${boot.templates.find(x => x.id === r.template)?.name} · ${dayTime(r.occurredAt)} · ${r.professionalName}`} actions={<><Back p={p} /><Button component="a" href={`/api/records/${r.id}/pdf`} target="_blank" rel="noreferrer" variant="default" leftSection={<Printer size={16} />}>PDF</Button>{r.mine && user.professionalId && !r.restricted && <Button variant="default" onClick={() => setSign(true)}>Assinar</Button>}{r.mine && <Button onClick={() => setAdd(true)}>Escrever adendo</Button>}</>}>
     <Head p={p} /><Group gap={6}><Lock size={15} aria-hidden /><Text fz="sm" c="dimmed">Finalizado em {dayTime(r.finalizedAt!)}</Text></Group><div className="card"><RecordBody r={r} /></div>
+    {sign && <SignDialog url={`/records/${r.id}/sign`} onClose={() => setSign(false)} onSaved={() => { setSign(false); go(`pacientes/${p.id}`); }} />}
     {add && <Dialog open onClose={() => setAdd(false)} title="Escrever adendo" size="lg"><Stack><TextInput label="Motivo" value={v.reason} onChange={e => set({ ...v, reason: e.target.value })} maxLength={300} data-autofocus /><Textarea label="Texto" value={v.text} onChange={e => set({ ...v, text: e.target.value })} autosize minRows={5} /><Text fz="sm" c="dimmed">O texto original continua igual. O adendo entra logo abaixo, com seu nome e a data.</Text><ErrorBox>{b.error}</ErrorBox><Group justify="flex-end"><Button variant="default" onClick={() => setAdd(false)}>Fechar</Button><Button loading={b.busy} disabled={!v.reason.trim() || !v.text.trim()} onClick={() => b.run(async () => { await api.post(`/records/${r.id}/addenda`, v); setAdd(false); set({ reason: '', text: '' }); ok('Adendo registrado'); await reload(); })}>Registrar adendo</Button></Group></Stack></Dialog>}</Page>;
 }

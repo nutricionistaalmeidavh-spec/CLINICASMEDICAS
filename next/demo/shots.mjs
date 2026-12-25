@@ -1,0 +1,22 @@
+/** Imagens do manual e da página de venda, tiradas do sistema com dados fictícios: `node demo/shots.mjs`. */
+import fs from 'node:fs';
+import { createApp } from '../server/src/server.mjs';
+import { browser, login, open as openPage } from '../e2e/helpers.mjs';
+const open = async (...a) => { const p = await openPage(...a); await p.clock.setFixedTime(day); await p.reload(); return p; };
+import { tmp } from '../server/test/helpers.mjs';
+import { enrich, seed } from './seed.mjs';
+const out = new URL('../../docs/venda/img/', import.meta.url).pathname; fs.mkdirSync(out, { recursive: true });
+const day = new Date(); while ([0, 6].includes(day.getDay())) day.setDate(day.getDate() + 1); day.setHours(8, 28, 0, 0); const at = (h, m) => day.setHours(h, m);
+const app = await createApp({ dataDir: tmp(), now: () => new Date(day) }), d = await enrich(app, await seed(app)), url = await app.listen({ lanPort: 0, remotePort: 0 }), b = await browser();
+const { client } = await import('../server/test/helpers.mjs'), desk = await client(url).login('recepcao'), ad = await client(url).login('admin'), items = (await desk.get(`/api/agenda?from=${(await ad.get('/api/bootstrap')).body.today}&to=${(await ad.get('/api/bootstrap')).body.today}`)).body.items;
+const move = async (name, ...list) => { let a = (await desk.get(`/api/appointments/${items.find(i => i.patientName.startsWith(name)).id}`)).body; for (const status of list) a = (await desk.post(`/api/appointments/${a.id}/status`, { status, revision: a.revision })).body; };
+await move('Marina', 'arrived', 'in_service'); at(9, 2); await move('Marina', 'done'); at(9, 22); await move('Caio', 'arrived'); at(9, 31); await move('Caio', 'in_service'); at(9, 33); await move('Sônia', 'arrived'); at(9, 44); await move('Helena', 'confirmed');
+const boot = (await ad.get('/api/bootstrap')).body; await ad.put('/api/settings', { ...boot.settings, bookingEnabled: true }); for (const p of boot.professionals) await ad.put(`/api/professionals/${p.id}`, { ...p, onlineBooking: true });
+const snap = async (p, name) => { await p.waitForTimeout(700); await p.screenshot({ path: `${out}${name}.jpg`, type: 'jpeg', quality: 82 }); }, go = async (p, r) => { await p.goto(`${url}/#/${r}`); await p.waitForTimeout(500); };
+const r = await open(b, url); await login(r, 'recepcao'); await go(r, 'agenda'); await snap(r, 'agenda'); await go(r, 'recepcao'); await snap(r, 'recepcao'); await go(r, 'financeiro'); await snap(r, 'caixa'); await go(r, 'contatos'); await snap(r, 'contatos');
+const a = await open(b, url); await login(a, 'admin'); await go(a, 'financeiro/resultado'); await snap(a, 'resultado'); await go(a, 'ajustes/acessos'); await snap(a, 'acessos'); await go(a, 'ajustes/backup'); await snap(a, 'backup');
+const e = await open(b, url); await login(e, 'edson'); await go(e, `pacientes/${d.people[9].id}`); await e.getByRole('tab', { name: 'Odontograma' }).click(); await snap(e, 'odontograma');
+const c = await open(b, url); await login(c, 'clara'); await go(c, `pacientes/${d.people[8].id}`); await c.getByRole('button', { name: 'Ler' }).first().click(); await snap(c, 'fisioterapia');
+const m = await open(b, `${url}/agendar`, { mobile: true }); await m.locator('.pick').first().click(); await snap(m, 'pedido');
+const n = await open(b, url); await login(n, 'ana'); await n.getByRole('button', { name: 'Continuar registro' }).click(); await n.getByLabel('Queixa e história').fill('Texto fictício: retorno para ver exame.'); await snap(n, 'registro');
+await b.close(); await app.close(); console.log(fs.readdirSync(out).join(' '));
