@@ -90,7 +90,8 @@ export function discardDraft(ctx, id) {
 export const drafts = ctx => ctx.user.professionalId ? ctx.db.prepare(`SELECT r.id,r.patient_id AS patientId,r.occurred_at AS occurredAt,r.updated_at AS updatedAt,COALESCE(NULLIF(p.social_name,''),p.name) AS patientName FROM record r JOIN patient p ON p.id=r.patient_id WHERE r.status='draft' AND r.professional_id=? ORDER BY r.occurred_at`).all(ctx.user.professionalId) : [];
 
 /* ---------- Linha do tempo ---------- */
-export function timeline(ctx, patientId) {
+/** `brief`: só data, título e autor, para o apoio ao lado do registro. O conteúdo não sai do servidor, então não conta como leitura. */
+export function timeline(ctx, patientId, { brief = false } = {}) {
   patientRow(ctx, patientId);
   const { db } = ctx, clinical = ['professional'].includes(ctx.user.role) || Boolean(emergencyOpen(ctx, patientId)), can = reader(ctx, patientId), items = [];
   for (const a of db.prepare('SELECT a.id,a.date,a.start_min,a.status,a.kind,a.professional_id,pr.name AS pr_name,pt.name AS proc FROM appointment a JOIN professional pr ON pr.id=a.professional_id LEFT JOIN procedure_type pt ON pt.id=a.procedure_id WHERE a.patient_id=?').all(patientId))
@@ -100,7 +101,7 @@ export function timeline(ctx, patientId) {
   if (clinical) {
     const rows = db.prepare(`${REC} WHERE r.patient_id=?`).all(patientId), others = [];
     for (const r of rows) {
-      if (visible(ctx, r, can)) { const v = view(ctx, r); items.push({ type: 'record', id: r.id, at: r.occurred_at, title: findTemplate(r.template)?.name ?? 'Registro', status: r.status, professionalName: r.pr_name, record: v }); if (!v.mine) others.push(r.id); } else hidden += r.status === 'final' ? 1 : 0;
+      if (visible(ctx, r, can)) { if (brief) { items.push({ type: 'record', id: r.id, at: r.occurred_at, title: findTemplate(r.template)?.name ?? 'Registro', status: r.status, professionalName: r.pr_name }); continue; } const v = view(ctx, r); items.push({ type: 'record', id: r.id, at: r.occurred_at, title: findTemplate(r.template)?.name ?? 'Registro', status: r.status, professionalName: r.pr_name, record: v }); if (!v.mine) others.push(r.id); } else hidden += r.status === 'final' ? 1 : 0;
     }
     if (others.length) audit(ctx, 'RECORDS_READ', 'patient', patientId, { records: others.length, emergency: Boolean(emergencyOpen(ctx, patientId)) });
     for (const d of db.prepare('SELECT d.id,d.title,d.issued_at,d.professional_id,pr.name AS pr_name,pr.profession AS pr_profession FROM document d JOIN professional pr ON pr.id=d.professional_id WHERE d.patient_id=?').all(patientId))

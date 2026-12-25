@@ -102,7 +102,7 @@ export async function createApp({ dataDir, now = () => new Date(), protector, le
   add('POST', '/patients/import', 'patients:import', c => command(c, 'POST /api/patients/import', c.body, () => patients.runImport(c, c.body), 201), { max: 12_000_000 });
   get('/patients/:id', 'patients:read', (c, m) => patients.view(c, patients.row(c, m[1])));
   write('PUT', '/patients/:id', 'patients:write', (c, m) => patients.save(c, m[1], c.body));
-  get('/patients/:id/timeline', 'patients:read', (c, m) => atomic(db, () => records.timeline(c, m[1])));
+  get('/patients/:id/timeline', 'patients:read', (c, m) => atomic(db, () => records.timeline(c, m[1], { brief: c.url.searchParams.get('resumo') === '1' })));
   get('/patients/:id/consents', 'patients:read', (c, m) => patients.consents(c, m[1]));
   write('POST', '/patients/:id/consents', 'consents:write', (c, m) => patients.addConsent(c, m[1], c.body), 201);
   write('POST', '/consents/:id/revoke', 'consents:write', (c, m) => patients.revokeConsent(c, m[1], c.body));
